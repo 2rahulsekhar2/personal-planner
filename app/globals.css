@@ -1378,10 +1378,32 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .items-row > .kit-mono.items-fix { border-color: var(--warn); color: var(--warn); }
 .items-row .money-amt { min-width: 84px; } /* so the bars end in one line */
 /* The item form, drawn: a wide switch for which way the money moves, marks on the choices, a large amount. */
-.kind-switch { display: grid; grid-template-columns: 1fr 1fr; align-self: stretch; border-radius: 12px; }
-.kind-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font-weight: 600; color: var(--ink-2); }
-.kind-switch button.is-active.is-out { background: var(--accent); color: var(--accent-ink); }
-.kind-switch button.is-active.is-in { background: var(--ok); color: var(--surface); }
+/* Expense or income: a track with a thumb that slides to the kind chosen. Every arrow is drawn pointing up and turned:
+   up where money goes out, down where it comes in, and lying flat on the side not chosen. */
+.kind-switch {
+  --kc: var(--accent); --kc-ink: var(--accent-ink);
+  position: relative; display: grid; grid-template-columns: 1fr 1fr; align-self: stretch;
+  padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line);
+}
+.kind-switch.is-in { --kc: var(--ok); --kc-ink: var(--surface); }
+.kind-thumb {
+  position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 10px;
+  background: var(--kc); box-shadow: 0 2px 10px color-mix(in srgb, var(--kc) 35%, transparent);
+  transition: translate 380ms cubic-bezier(0.16, 1, 0.3, 1), background-color 380ms ease-out, box-shadow 380ms ease-out;
+}
+.kind-switch.is-in .kind-thumb { translate: 100% 0; }
+.kind-switch button {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
+  border: 0; border-radius: 10px; background: none; cursor: pointer; font-size: 15px; font-weight: 600; color: var(--muted);
+  transition: color 240ms ease-out;
+}
+.kind-switch button:hover:not(.is-active) { color: var(--ink); }
+.kind-switch button.is-active { color: var(--kc-ink); }
+.kind-switch button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.kind-arrow { rotate: 90deg; transition: rotate 460ms cubic-bezier(0.16, 1, 0.3, 1); }
+.kind-switch button.is-out.is-active .kind-arrow { rotate: 0deg; }
+.kind-switch button.is-in.is-active .kind-arrow { rotate: 180deg; }
+@media (prefers-reduced-motion: reduce) { .kind-thumb, .kind-arrow, .kind-switch button { transition: none; } }
 .sort-switch { margin-top: 0; }
 .sort-mark { display: inline-grid; place-items: center; font-size: 9px; opacity: .8; }
 .sort-mark.is-sum { font-size: 14px; font-style: italic; font-weight: 700; }
@@ -1457,3 +1479,94 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .search-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: var(--radius-sm); cursor: pointer; text-align: left; }
 .search-hit:hover, .search-hit:focus-visible { background: var(--surface-2); }
 .search-hit small { font-size: 13px; }
+
+/* ---------- Item timeline: the item being typed, drawn as a transit map ----------
+   Each way of the item is a coloured track in its own lane; payments are stations on it. Dates that fall together are
+   one stop, joined by an interchange pill. --lanes: how many ways; --tl-bg: what the station rings cut out of. */
+.item-timeline {
+  --tl: var(--accent); --tl-bg: var(--bg); --lane: 22px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 14px 12px; background: var(--tl-bg);
+  max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+.item-timeline.is-in { --tl: var(--ok); }
+.item-timeline .is-w0 { --wc: var(--tl); }
+.item-timeline .is-w1 { --wc: light-dark(#0369a1, #7dd3fc); }
+.item-timeline .is-w2 { --wc: light-dark(#b45309, #fbbf24); }
+.item-timeline .is-w3 { --wc: light-dark(#be185d, #f9a8d4); }
+
+.tl-head { display: flex; gap: 10px; align-items: flex-start; color: var(--tl); position: sticky; top: -14px; z-index: 3; background: var(--tl-bg); padding: 14px 0 12px; margin: -14px 0 6px; }
+.tl-head > svg { margin-top: 5px; flex-shrink: 0; }
+.tl-head > div { flex: 1; min-width: 0; }
+.tl-head h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; color: var(--ink); line-height: 1.2; overflow-wrap: anywhere; }
+.tl-head h3.is-empty { color: var(--muted); font-weight: 600; }
+.tl-head p { margin: 3px 0 0; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tl-ways { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tl-ways li { display: flex; align-items: center; gap: 7px; }
+.tl-toggle { color: var(--muted); margin: -2px -6px 0 0; flex-shrink: 0; }
+/* A way's name on the map: its number in its colour, like a line's roundel. */
+.tl-way { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; flex-shrink: 0; font-size: 10px; font-weight: 800; font-style: normal; background: var(--wc); color: var(--tl-bg); }
+
+/* Date | tracks | what happens | total. */
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl > li { display: grid; grid-template-columns: 48px calc(var(--lanes) * var(--lane)) 1fr auto; column-gap: 10px; align-items: center; min-height: 32px; font-size: 13px; }
+.tl time { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl strong { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.tl-row.is-key { min-height: 46px; }
+.tl-row.is-key time { color: var(--ink); font-weight: 600; }
+.tl-what { display: grid; gap: 1px; min-width: 0; }
+.tl-words { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--ink); font-weight: 600; }
+.tl-words > span { display: inline-flex; align-items: center; gap: 3px; }
+.tl-words .tl-way { margin-right: 2px; }
+.tl-split { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-raise { font-style: normal; font-size: 11px; font-weight: 700; color: var(--wc, var(--tl)); background: color-mix(in srgb, var(--tl) 16%, transparent); padding: 1px 6px; border-radius: 999px; }
+
+/* The tracks. Each lane draws the half above its point and the half below it, so a track begins and ends exactly at a station. */
+.tl-lanes { display: grid; grid-template-columns: repeat(var(--lanes), var(--lane)); align-self: stretch; position: relative; }
+.tl-lane { position: relative; display: block; }
+.tl-lane.up::before, .tl-lane.down::after { content: ""; position: absolute; left: 50%; width: 4px; margin-left: -2px; background: var(--wc); }
+.tl-lane.up::before { top: 0; bottom: 50%; }
+.tl-lane.down::after { top: 50%; bottom: 0; }
+.tl-lane.dash::before, .tl-lane.dash::after { background: repeating-linear-gradient(var(--wc) 0 4px, transparent 4px 8px); }
+/* Stations: a dot for a payment, a ring where a way starts, a bar where it ends, a diamond for a new amount, a bullseye for once. */
+.tl-station { position: absolute; left: 50%; top: 50%; z-index: 2; translate: -50% -50%; display: block; }
+.tl-station.s-pay { width: 10px; height: 10px; border-radius: 50%; background: var(--wc); box-shadow: 0 0 0 3px var(--tl-bg); }
+.tl-station.s-start { width: 18px; height: 18px; border-radius: 50%; background: var(--tl-bg); border: 4px solid var(--wc); box-sizing: border-box; }
+.tl-station.s-end { width: 20px; height: 6px; border-radius: 3px; background: var(--wc); box-shadow: 0 0 0 3px var(--tl-bg); }
+.tl-station.s-change { width: 13px; height: 13px; rotate: 45deg; border-radius: 3px; background: var(--tl-bg); border: 3px solid var(--wc); box-sizing: border-box; }
+.tl-station.s-once { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(var(--tl-bg) 0 3px, var(--wc) 3.5px); box-shadow: 0 0 0 3px var(--tl-bg); }
+/* Ways due on the same day: an interchange, the stations sitting in one pill. */
+.tl-change-pill { position: absolute; top: 50%; translate: 0 -50%; height: 26px; z-index: 1; border-radius: 13px; background: var(--tl-bg); border: 2px solid var(--line-2); box-sizing: border-box; }
+
+/* Today crosses every track. */
+.tl-row.is-today time, .tl-row.is-today > span:last-child { color: var(--now); font-weight: 700; }
+.tl-row.is-today .tl-lanes::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 2px; margin-top: -1px; background: var(--now); border-radius: 1px; z-index: 2; }
+
+/* The year sits in the date column, large and faint, where it changes. */
+.tl-year { min-height: 36px; }
+.tl-year > span:first-child { text-align: right; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--line-2); font-variant-numeric: tabular-nums; }
+.tl-gap button { all: unset; cursor: pointer; justify-self: start; color: var(--muted); font-size: 12px; font-style: italic; padding: 3px 8px; border-radius: 999px; }
+.tl-gap button:hover { color: var(--ink); background: var(--surface); }
+.tl-gap button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tl-more { min-height: 1px; }
+
+/* The end of the line: tracks with no end date run on and fade out; otherwise a count of every time. */
+.tl-foot { display: grid; grid-template-columns: 48px calc(var(--lanes) * var(--lane)) 1fr; column-gap: 10px; align-items: end; font-size: 12px; color: var(--muted); }
+.tl-foot p { margin: 0; grid-column: 3; padding-top: 6px; }
+.tl-foot:not(.is-endless) p { grid-column: 1 / -1; padding-left: 58px; }
+.tl-foot .tl-lanes { grid-column: 2; height: 48px; mask-image: linear-gradient(#000, transparent); }
+.tl-foot .tl-lane.up::before { bottom: 0; }
+
+/* Wide screens: the timeline stands on its own beside the panel, on its left, the full height of the window. */
+@media (min-width: 1200px) {
+  .item-timeline { --tl-bg: var(--surface-2); position: fixed; top: 59px; right: 400px; width: 340px; height: calc(100vh - 59px); max-height: none; z-index: 2;
+    border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 22px 20px; }
+  .item-timeline .tl-head { top: -22px; margin-top: -22px; padding-top: 22px; }
+  .item-timeline .tl-head h3 { font-size: 24px; }
+  /* Hidden: a slim strip with only the button to bring it back. */
+  .item-timeline.is-collapsed { width: 52px; padding: 22px 8px; overflow: hidden; }
+  .item-timeline.is-collapsed .tl-head { flex-direction: column-reverse; align-items: center; gap: 14px; }
+  .item-timeline.is-collapsed .tl-head > div { display: none; }
+  .item-timeline.is-collapsed .tl-toggle { margin: 0; }
+}
+.item-timeline.is-collapsed .tl, .item-timeline.is-collapsed .tl-foot { display: none; }
+.item-timeline.is-collapsed .tl-head { margin-bottom: 0; padding-bottom: 0; }
