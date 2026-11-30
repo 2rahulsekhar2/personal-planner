@@ -31,6 +31,8 @@ export function usePlanner() {
   const [replies, setReplies] = useState(false);
   // True once the database can hold several reminders on one appointment or task (0023_multi_reminders.sql).
   const [manyReminders, setManyReminders] = useState(false);
+  // True once tasks can remind every hour (0028_hourly_reminders.sql).
+  const [hourly, setHourly] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [types, setTypes] = useState<ActivityType[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
@@ -66,10 +68,12 @@ export function usePlanner() {
       supabase.from("profiles").select("user_id, time_zone, default_reminder_minutes, show_cancelled").maybeSingle(),
       supabase.from("activity_types").select("id, user_id, name, color, archived_at").order("name"),
       supabase.from("places").select("id, user_id, name, maps_url, notes, archived_at").order("name"),
-      loadTasks(`${TASK_FIELDS}, circle_id, assignee_id, completed_by, series_id, extra_notify_at`),
+      loadTasks(`${TASK_FIELDS}, circle_id, assignee_id, completed_by, series_id, extra_notify_at, hourly`),
     ]);
     // A later migration that has not been run makes the newest shape fail: step back one migration at a time.
     let tk = firstTasks;
+    setHourly(!tk.error);
+    if (tk.error) tk = await loadTasks(`${TASK_FIELDS}, circle_id, assignee_id, completed_by, series_id, extra_notify_at`);
     if (tk.error) tk = await loadTasks(`${TASK_FIELDS}, circle_id, assignee_id, completed_by, series_id`);
     if (tk.error) tk = await loadTasks(`${TASK_FIELDS}, circle_id, assignee_id, completed_by`);
     if (tk.error) tk = await loadTasks(`${TASK_FIELDS}, circle_id`);
@@ -201,6 +205,7 @@ export function usePlanner() {
     people,
     replies,
     manyReminders,
+    hourly,
     profile,
     setProfile,
     tz,

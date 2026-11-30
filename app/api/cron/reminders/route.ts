@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendToUser } from "@/lib/push-server";
 import { planBillReminders } from "@/lib/money-reminders";
+import { planHourlyReminders } from "@/lib/hourly-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
  *
  * In the first minutes of each hour it also writes the reminders for bills falling due today and tomorrow.
  * Those are then delivered like any other. Writing them twice changes nothing.
+ * Every run also writes the hourly reminders of tasks due in the coming hour (lib/hourly-reminders.ts).
  */
 async function run(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -23,6 +25,8 @@ async function run(request: Request) {
     // A failure here (Money not set up in this database, say) must never hold up appointment and task reminders.
     await planBillReminders(admin).catch((e) => console.error("bill reminders not planned", e));
   }
+  // Every run writes the next hour of tasks' hourly reminders. Like bills, a failure must not hold up the rest.
+  await planHourlyReminders(admin).catch((e) => console.error("hourly reminders not planned", e));
   const { data: due, error } = await admin.rpc("claim_due_reminders", { batch_size: 100 });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

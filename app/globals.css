@@ -458,6 +458,51 @@ button.avatar:hover { background: var(--accent-hover); }
 .agenda-gap:hover, .agenda-gap:focus-visible { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
 .agenda-gap-plus { flex-shrink: 0; opacity: .7; }
 
+/* ---------- Hours ---------- */
+/* One day, hour by hour. A rail runs down the hour column; each hourly reminder is a mark on it at its minute.
+   An appointment is a card in the hour it starts, and a bar in its colour through every hour it runs on. */
+.hours-anytime { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px; font-size: 13px; }
+.hours-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.hour-row { display: grid; grid-template-columns: 60px 10px 1fr; min-height: var(--hour-px); border-top: 1px solid var(--line); scroll-margin: 96px 0; }
+.hour-row:first-child { border-top: 0; }
+.hour-row.is-empty { min-height: 40px; }
+.hour-mark { position: relative; padding: 6px 14px 0 0; text-align: right; font-size: 12px; line-height: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hour-mark::after { content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px; background: var(--line); }
+.hour-row.is-past .hour-mark time { opacity: .6; }
+.hour-row.is-now .hour-mark { color: var(--now); font-weight: 700; }
+.hour-row.is-now .hour-mark::after { background: color-mix(in srgb, var(--now) 45%, var(--line)); }
+.hour-ping-mark { position: absolute; right: 2px; z-index: 2; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.hour-row.is-past .hour-ping-mark { background: var(--surface); border: 2px solid var(--accent); }
+.hour-runs { display: flex; gap: 2px; margin: -1px 0; position: relative; z-index: 1; }
+.hour-runs i { width: 3px; background: var(--a-bg); }
+.hour-runs i.status-tentative { background: repeating-linear-gradient(180deg, var(--a-bg) 0 4px, transparent 4px 7px); }
+.hour-runs i.status-cancelled { background: var(--line-2); }
+.hour-body { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; padding: 6px 10px 6px 6px; }
+.hour-body .now-line { left: -16px; }
+.hour-pings { display: flex; flex-wrap: wrap; gap: 4px; }
+.hour-ping { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 500; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hour-ping.is-sent { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.hour-ping-time { font-variant-numeric: tabular-nums; font-weight: 700; margin-right: 2px; }
+.hour-appt { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; text-align: left; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--a-bg); color: var(--a-ink); cursor: pointer; }
+.hour-appt-time, .hour-appt-title { grid-column: 1; }
+.hour-appt .who { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.hour-appt-time { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; }
+.hour-appt-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hour-appt.status-tentative { background: transparent; box-shadow: inset 0 0 0 1.5px var(--a-bd); color: inherit; }
+.hour-appt.status-cancelled { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.hours-task { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; min-height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hours-task.is-overdue { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+.hours-task.is-done { color: var(--muted); text-decoration: line-through; }
+/* An empty hour is a button: press it to put something there. The plus shows on hover, and always on a touch screen. */
+.hour-free { flex: 1; display: flex; align-items: center; justify-content: flex-end; margin: -6px -10px -6px -6px; padding: 0 14px; border: 0; background: none; color: transparent; cursor: pointer; }
+.hour-free:hover, .hour-free:focus-visible { color: var(--accent-text); background: var(--accent-soft); }
+@media (hover: none) { .hour-free { color: var(--line-2); } }
+.hour-fold { border-top: 1px solid var(--line); }
+.hour-fold:first-child { border-top: 0; }
+.hour-fold button { width: 100%; display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px 10px 18px; border: 0; background: var(--surface-2); color: var(--ink-2); font-size: 13px; text-align: left; cursor: pointer; }
+.hour-fold button:hover { color: var(--accent-text); }
+.hourly { margin-top: 10px; }
+
 /* ---------- Cards, pages, lists ---------- */
 .page { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

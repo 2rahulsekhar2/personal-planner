@@ -167,3 +167,49 @@ export function choiceFromSeries(s: { rule?: unknown; weekdays?: number[] | null
     ends: "on", until: s.end_date, count: 10,
   };
 }
+
+/**
+ * A task's hourly reminder: on the day it is due, every `every` hours from `from` up to and including `to`
+ * (HH:mm, the person's own clock). All day is 00:00 to 23:59. Marking the task done stops it.
+ */
+export interface HourlyRule {
+  every: number;
+  from: string;
+  to: string;
+}
+export const MAX_HOURLY_EVERY = 12;
+export const HOURLY_ALL_DAY = { from: "00:00", to: "23:59" };
+export const NEW_HOURLY: HourlyRule = { every: 1, from: "09:00", to: "18:00" };
+
+const clockMinutes = (t: string) => (/^\d\d:\d\d$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
+
+/** A stored rule (tasks.hourly), or null when there is none or it is not one. */
+export function hourlyOf(x: unknown): HourlyRule | null {
+  const r = x as Partial<HourlyRule> | null;
+  if (!r || typeof r !== "object" || !(clockMinutes(r.from ?? "") <= clockMinutes(r.to ?? ""))) return null;
+  return { every: Math.max(1, Math.min(MAX_HOURLY_EVERY, Math.floor(Number(r.every)) || 1)), from: r.from!, to: r.to! };
+}
+
+/**
+ * When an hourly reminder fires on `date`, as moments. Counted on the wall clock in `tz`, so 9, 10, 11 stay
+ * 9, 10, 11 on a daylight-saving day; a time the clock skips is moved on by the zone, and repeats are dropped.
+ */
+export function hourlyTimes(rule: HourlyRule, date: string, tz: string): DateTime[] {
+  const day = DateTime.fromISO(date, { zone: tz });
+  const r = hourlyOf(rule);
+  if (!r || !day.isValid) return [];
+  const out: DateTime[] = [];
+  for (let m = clockMinutes(r.from); m <= clockMinutes(r.to); m += r.every * 60) {
+    const at = day.set({ hour: Math.floor(m / 60), minute: m % 60 });
+    if (!out.some((x) => +x === +at)) out.push(at);
+  }
+  return out;
+}
+
+const clockLabel = (t: string) => DateTime.fromFormat(t, "HH:mm").toFormat(t.endsWith(":00") ? "h a" : "h:mm a");
+
+/** "Every hour, 9 AM to 6 PM", "Every 3 hours, all day". */
+export function describeHourly(rule: HourlyRule): string {
+  const head = rule.every === 1 ? "Every hour" : `Every ${rule.every} hours`;
+  return rule.from === HOURLY_ALL_DAY.from && rule.to === HOURLY_ALL_DAY.to ? `${head}, all day` : `${head}, ${clockLabel(rule.from)} to ${clockLabel(rule.to)}`;
+}
