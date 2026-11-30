@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { deviceTimeZone } from "@/lib/time";
+import { useTabSync } from "./useTabSync";
 import type { ActivityType, Appointment, Place, Profile, Task } from "@/lib/types";
 
 export const APPT_FIELDS =
@@ -164,9 +165,15 @@ export function usePlanner() {
     return () => document.removeEventListener("visibilitychange", onFocus);
   }, [loadBase, loadAppointments, range]);
 
-  const refresh = useCallback(async () => {
+  const reloadAll = useCallback(async () => {
     await Promise.all([loadBase(), range ? loadAppointments(range) : Promise.resolve()]);
   }, [loadBase, loadAppointments, range]);
+  const tellTabs = useTabSync("planner", reloadAll);
+  // Every save ends here, so the other open tabs reload as part of it.
+  const refresh = useCallback(async () => {
+    await reloadAll();
+    tellTabs();
+  }, [reloadAll, tellTabs]);
 
   // Shared by the Tasks page and the Day view's task rows.
   const completeTask = useCallback(
