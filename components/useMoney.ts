@@ -19,6 +19,9 @@ const EMPTY = {
   loans: false, // true once an item can be a loan (0021_money_loans.sql)
   formulas: false, // true once an item can be computed from others (0022_money_computed.sql)
   ordering: false, // true once an item can be given a place in its list (0024_money_item_order.sql)
+  repeatOn: false, // true once the days a repeating item falls on can be chosen (0027_money_repeat_on.sql)
+  schedules: false, // true once an item can come in more than one way (0026_money_schedules.sql)
+  typeOrdering: false, // true once a type's group can be given a place too (0025_money_type_order.sql)
 };
 
 /** Everything the Money side needs: whether it is on, the mode last used, and every budget this person can read. */
@@ -57,12 +60,14 @@ export function useMoney(ctx: PlannerCtx) {
     };
     // Newest shape first. Each of these columns came with a later migration (0020, 0021, 0022, 0024, in this order);
     // where the newest is missing, ask again without it, and so on back.
-    const LATER = ["amount_steps", "loan", "formula", "sort_order"];
+    const LATER = ["amount_steps", "loan", "formula", "sort_order", "schedules", "weekdays, on_day, on_month"];
     const loadItems = (later: number) => supabase.from("money_items").select(`id, kind, name, amount, freq, start_date, end_date, bank_id, type_id, increase_id, person_ids, notes${c}${LATER.slice(0, later).map((x) => `, ${x}`).join("")}`).order("name");
     // shortcut: loads every item and month entry at once, fine for one household; load entries by month range if this grows past a few thousand rows
-    const [banks, types, increases, people, items, entries, months, proposals, approvals] = await Promise.all([
+    // Without 0025 there is no sort_order on a type: then they load without it, and the groups cannot be moved.
+    const loadTypes = (placed: boolean) => supabase.from("money_types").select(`id, name, kind, archived_at${placed ? ", sort_order" : ""}${c}`).order("name");
+    const [banks, firstTypes, increases, people, items, entries, months, proposals, approvals] = await Promise.all([
       supabase.from("money_banks").select(`id, user_id, name, balance, balance_at, archived_at${c}`).order("name"),
-      supabase.from("money_types").select(`id, name, kind, archived_at${c}`).order("name"),
+      loadTypes(true),
       supabase.from("money_increases").select(`id, name, percent, archived_at${c}`).order("percent"),
       supabase.from("money_people").select(`id, name, relationship, archived_at${shared ? ", circle_id, member_id" : ""}`).order("created_at"),
       loadItems(LATER.length),
@@ -71,10 +76,12 @@ export function useMoney(ctx: PlannerCtx) {
       shared ? supabase.from("money_proposals").select("id, circle_id, item_id, action, payload, created_by, status, reason").in("status", ["pending", "rejected"]).order("created_at") : { data: [], error: null },
       shared ? supabase.from("money_approvals").select("proposal_id, user_id") : { data: [], error: null },
     ]);
+    const typeOrdering = !firstTypes.error;
+    const types = typeOrdering ? firstTypes : await loadTypes(false);
     let later = LATER.length;
     let itemRows = items;
     while (itemRows.error && later > 0) itemRows = await loadItems(--later);
-    const steps = later >= 1, loans = later >= 2, formulas = later >= 3, ordering = later >= 4;
+    const steps = later >= 1, loans = later >= 2, formulas = later >= 3, ordering = later >= 4, schedules = later >= 5, repeatOn = later >= 6;
     const err = banks.error || types.error || increases.error || people.error || itemRows.error || entries.error || months.error || proposals.error || approvals.error;
     setError(err?.message ?? null);
     if (!err) {
@@ -83,7 +90,7 @@ export function useMoney(ctx: PlannerCtx) {
         people: people.data as unknown as Person[], items: itemRows.data as unknown as MoneyItem[], entries: entries.data as MoneyEntry[],
         months: (months.data as unknown as PlannedMark[]).map((m) => ({ month: m.month.slice(0, 7), circle_id: m.circle_id ?? null, user_id: m.user_id })),
         proposals: proposals.data as Proposal[], approvals: approvals.data as { proposal_id: string; user_id: string }[],
-        family: active.flatMap((s) => (s.circle_id ? [s.circle_id] : [])), shared, steps, loans, formulas, ordering,
+        family: active.flatMap((s) => (s.circle_id ? [s.circle_id] : [])), shared, steps, loans, formulas, ordering, typeOrdering, schedules, repeatOn,
       });
     }
     setStatus("on");

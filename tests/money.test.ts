@@ -268,6 +268,77 @@ describe("the year as a grid", () => {
   });
 });
 
+describe("days chosen outright", () => {
+  it("falls on each weekday chosen, between the first and last dates", () => {
+    const gym = item({ freq: "weekly", start_date: "2026-12-02", end_date: "2026-12-12", weekdays: [1, 3, 5] });
+    expect(datesInMonth(gym, "2026-12")).toEqual(["2026-12-02", "2026-12-04", "2026-12-07", "2026-12-09", "2026-12-11"]);
+    expect(datesInMonth(item({ freq: "weekly", start_date: "2026-12-02", end_date: "2026-12-12" }), "2026-12")).toEqual(["2026-12-02", "2026-12-09"]); // none chosen: the first date's weekday
+  });
+
+  it("falls on the day of the month chosen, or the month's last day when it is shorter", () => {
+    const rent = item({ freq: "monthly", start_date: "2026-12-05", on_day: 31 });
+    expect(datesInMonth(rent, "2026-12")).toEqual(["2026-12-31"]);
+    expect(datesInMonth(rent, "2027-02")).toEqual(["2027-02-28"]);
+    expect(datesInMonth(rent, "2027-04")).toEqual(["2027-04-30"]);
+    expect(datesInMonth(item({ freq: "monthly", start_date: "2026-12-20", on_day: 10 }), "2026-12")).toEqual([]); // before the first date
+  });
+
+  it("falls on the day and month chosen each year, 29 February on the 28th in other years", () => {
+    const leap = item({ freq: "yearly", start_date: "2026-01-01", on_day: 29, on_month: 2 });
+    expect(datesInMonth(leap, "2027-02")).toEqual(["2027-02-28"]);
+    expect(datesInMonth(leap, "2028-02")).toEqual(["2028-02-29"]);
+    expect(datesInMonth(leap, "2027-03")).toEqual([]);
+  });
+});
+
+describe("an item that comes in more than one way", () => {
+  it("counts every way's dates in the month, each at its own amount, as one line", () => {
+    const gift = item({
+      id: "gift", name: "Temple", amount: 1000, start_date: "2026-12-05",
+      schedules: [
+        { freq: "monthly", start_date: "2026-12-20", end_date: null, amount: 500 },
+        { freq: "yearly", start_date: "2027-03-10", end_date: null, amount: 2000 },
+        { freq: "once", start_date: "2027-01-15", end_date: null, amount: 300 },
+      ],
+    });
+    const dec = monthLines([gift], [], [], "2026-12");
+    expect(dec).toHaveLength(1);
+    expect(dec[0]).toMatchObject({ dates: ["2026-12-05", "2026-12-20"], rule: 1500 });
+    expect(monthLines([gift], [], [], "2027-01")[0]).toMatchObject({ dates: ["2027-01-05", "2027-01-15", "2027-01-20"], rule: 1800 });
+    expect(monthLines([gift], [], [], "2027-03")[0].rule).toBe(3500);
+    expect(monthLines([gift], [], [], "2026-11")).toEqual([]);
+  });
+
+  it("raises a way by its own yearly increase, or by the item's when it was saved without one", () => {
+    const up = [{ id: "up", name: "10%", percent: 10, archived_at: null }, { id: "big", name: "50%", percent: 50, archived_at: null }];
+    const gift = item({ id: "g", amount: 1000, start_date: "2026-01-05", increase_id: null, schedules: [
+      { freq: "yearly", start_date: "2026-03-10", end_date: null, amount: 2000, increase_id: "big" },
+      { freq: "yearly", start_date: "2026-03-20", end_date: null, amount: 100, increase_id: null },
+    ] });
+    expect(monthLines([gift], [], up, "2027-03")[0].rule).toBe(1000 + 3000 + 100);
+  });
+
+  it("raises each repeating way by the yearly increase, from its own first date", () => {
+    const gift = item({ id: "g", amount: 1000, start_date: "2026-01-05", increase_id: "up", schedules: [{ freq: "yearly", start_date: "2026-03-10", end_date: null, amount: 2000 }] });
+    expect(monthLines([gift], [], [{ id: "up", name: "10%", percent: 10, archived_at: null }], "2027-03")[0].rule).toBe(1100 + 2200);
+  });
+});
+
+describe("the year's rows of one name", () => {
+  it("puts items of one name, type and bank on one row, each in its own month", () => {
+    const dec = item({ id: "t1", name: "Temple", freq: "once", amount: 17000, start_date: "2026-12-10" });
+    const oct = item({ id: "t2", name: "temple ", freq: "yearly", amount: 1250, start_date: "2027-10-10" });
+    const other = item({ id: "t3", name: "Temple", freq: "once", amount: 50, start_date: "2027-01-10", bank_id: "b2" });
+    const { rows } = yearRows([dec, oct, other], [], [], "2026-11");
+    const temple = rows.find((r) => r.item.id === "t1")!;
+    expect(rows.map((r) => r.item.id).sort()).toEqual(["t1", "t3"]); // another bank keeps its own row
+    expect(temple.values[1]).toBe(17000);
+    expect(temple.values[11]).toBe(1250);
+    expect(temple.cells[11]?.item.id).toBe("t2"); // the month's cell opens the item of that month
+    expect(temple.total).toBe(18250);
+  });
+});
+
 describe("a computed item", () => {
   const n = (v: number): FormulaToken => ({ t: "num", v });
   const o = (v: "+" | "-" | "*" | "/" | "(" | ")"): FormulaToken => ({ t: "op", v });

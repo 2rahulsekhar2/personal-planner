@@ -5,7 +5,10 @@ export type MoneyFreq = "once" | "daily" | "weekly" | "monthly" | "yearly";
 
 // circle_id on every row: null is private, otherwise the circle it is shared with. Absent until 0017_money_shared.sql has been run.
 export interface Bank { id: string; user_id?: string; circle_id?: string | null; name: string; balance: number; balance_at: string | null; archived_at: string | null }
-export interface MoneyType { id: string; circle_id?: string | null; name: string; kind: MoneyKind; archived_at: string | null }
+export interface MoneyType { id: string; circle_id?: string | null; name: string; kind: MoneyKind; archived_at: string | null; sort_order?: number | null }
+/** Groups in the place each type was given by hand, ahead of the rest; those not placed by hand, largest first. */
+export const byGroupPlace = <T extends { place?: number | null; total: number }>(a: T, b: T) =>
+  (a.place ?? Infinity) === (b.place ?? Infinity) ? b.total - a.total : (a.place ?? Infinity) < (b.place ?? Infinity) ? -1 : 1;
 export interface Increase { id: string; circle_id?: string | null; name: string; percent: number; archived_at: string | null }
 /** member_id: this person is also that member of the circle. */
 export interface Person { id: string; circle_id?: string | null; member_id?: string | null; name: string; relationship: string; archived_at: string | null }
@@ -32,7 +35,22 @@ export interface MoneyItem {
   notes: string | null;
   // Its place in its list, set by moving it by hand. Absent until 0024_money_item_order.sql has been run.
   sort_order?: number | null;
+  // More ways it comes, each with its own When and How much; the fields above are the first. Absent until 0026_money_schedules.sql has been run.
+  schedules?: Schedule[] | null;
+  // The days it falls on, chosen outright; null: those of start_date. Absent until 0027_money_repeat_on.sql has been run.
+  weekdays?: number[] | null; // every week: 1 = Monday .. 7 = Sunday
+  on_day?: number | null; // every month and every year: 1-31, the month's last day when it is shorter
+  on_month?: number | null; // every year: 1-12
 }
+/** When a repeating item falls, if chosen outright. */
+export type RepeatOn = Pick<MoneyItem, "weekdays" | "on_day" | "on_month">;
+/** One more way an item comes: how often, from when to when, on which days, and how much each time. */
+export interface Schedule extends RepeatOn {
+  freq: MoneyFreq; start_date: string; end_date: string | null; amount: number;
+  increase_id?: string | null; // its own yearly increase; absent (saved before it had one): the item's
+}
+/** Every way an item comes: its own first, then any more. Each is priced on its own, without the item's changes of amount. */
+export const waysOf = (item: MoneyItem): (Schedule & { amount_steps?: AmountStep[] | null })[] => [item, ...(item.schedules ?? []).map((s) => ({ ...s, increase_id: s.increase_id === undefined ? item.increase_id : s.increase_id, amount_steps: null }))];
 
 /** Lines in the order set by hand: placed ones first, lowest place first; the rest after them, kept as they came. */
 export function byPlace<T extends { item: { sort_order?: number | null } }>(lines: T[]): T[] {
@@ -112,7 +130,7 @@ export const monthLabel = (ym: string) => day(`${ym}-01`).toFormat("LLLL yyyy");
  * The dates an item falls due inside a month ("yyyy-MM"). A bill on the 31st, or on 29 February,
  * moves to the last day of a shorter month: it is still owed that month.
  */
-export function datesInMonth(item: Pick<MoneyItem, "freq" | "start_date" | "end_date">, ym: string): string[] {
+export function datesInMonth(item: Pick<MoneyItem, "freq" | "start_date" | "end_date"> & RepeatOn, ym: string): string[] {
   const first = day(`${ym}-01`);
   const start = day(item.start_date);
   if (!first.isValid || !start.isValid) return [];
@@ -123,11 +141,13 @@ export function datesInMonth(item: Pick<MoneyItem, "freq" | "start_date" | "end_
   if (lo > hi) return [];
   const within = (d: DateTime) => (d >= lo && d <= hi ? [d.toISODate()!] : []);
   if (item.freq === "once") return within(start);
-  if (item.freq === "monthly" || (item.freq === "yearly" && first.month === start.month)) return within(first.set({ day: Math.min(start.day, first.daysInMonth!) }));
+  // The day chosen, or the first date's; past the end of a shorter month (31st, or 29 February), its last day.
+  const dd = item.on_day ?? start.day;
+  if (item.freq === "monthly" || (item.freq === "yearly" && first.month === (item.on_month ?? start.month))) return within(first.set({ day: Math.min(dd, first.daysInMonth!) }));
   if (item.freq === "yearly") return [];
+  const on = item.freq === "weekly" ? new Set(item.weekdays?.length ? item.weekdays : [start.weekday]) : null;
   const out: string[] = [];
-  const step = item.freq === "weekly" ? 7 : 1;
-  for (let d = lo.plus({ days: item.freq === "weekly" ? (start.weekday - lo.weekday + 7) % 7 : 0 }); d <= hi; d = d.plus({ days: step })) out.push(d.toISODate()!);
+  for (let d = lo; d <= hi; d = d.plus({ days: 1 })) if (!on || on.has(d.weekday)) out.push(d.toISODate()!);
   return out;
 }
 
@@ -334,11 +354,13 @@ export function monthLines(items: MoneyItem[], entries: MoneyEntry[], increases:
     const percent = (item.freq !== "once" && item.increase_id && pct.get(item.increase_id)) || 0;
     // A loan is due while something is owed, and its last payment is what remains.
     const due = item.loan && !item.formula ? loanSchedule(item, percent, ym).find((r) => r.date.slice(0, 7) === ym) : null;
-    const dates = item.loan && !item.formula ? (due ? [due.date] : []) : datesInMonth(item, ym);
+    // Every date of every way the item comes this month, each at that way's amount; a yearly increase raises each way.
+    const hits = item.loan || item.formula ? [] : waysOf(item).flatMap((w) => datesInMonth(w, ym).map((d) => ({ d, w })));
+    const dates = item.loan && !item.formula ? (due ? [due.date] : []) : item.formula ? datesInMonth(item, ym) : [...new Set(hits.map((h) => h.d))].sort();
     const e = byItem.get(item.id);
     let line: Line | null = null;
     if (dates.length && !item.formula) {
-      const rule = due ? due.pay : round2(dates.reduce((sum, d) => sum + amountOn(item, d, percent), 0));
+      const rule = due ? due.pay : round2(hits.reduce((sum, h) => sum + amountOn(h.w, h.d, h.w.freq === "once" ? 0 : (h.w.increase_id && pct.get(h.w.increase_id)) || 0), 0));
       line = { item, dates, rule, budget: e?.budget != null ? Number(e.budget) : rule, actual: e?.actual != null ? Number(e.actual) : null, paid: !!e?.paid_at, skipped: !!e?.skipped };
     } else if (dates.length) {
       // Computed: the formula over its parts' budgets, and again over what they really came to once any of them is known.
@@ -440,10 +462,19 @@ export interface YearRow { item: MoneyItem; cells: (Line | null)[]; values: numb
 export function yearRows(items: MoneyItem[], entries: MoneyEntry[], increases: Increase[], fromYm: string, months = 12): { months: string[]; rows: YearRow[] } {
   const yms = Array.from({ length: months }, (_, n) => shiftMonth(fromYm, n));
   const cols = yms.map((ym) => new Map(monthLines(items, entries, increases, ym).map((l) => [l.item.id, l])));
+  // Items of one name, type and bank are one thing to read across the year, however they were set up (an import leaves
+  // one for each month or each time of year): they share a row, each in its own months. Not computed items or loans.
+  // The row stands under the first of them; a month two of them fall in counts both, and its cell opens the first.
+  const rowKey = (i: MoneyItem) => (i.formula || i.loan ? null : `${i.kind}|${i.circle_id ?? ""}|${i.name.trim().toLowerCase()}|${i.type_id}|${i.bank_id}`);
+  const same = new Map<string, MoneyItem[]>();
+  for (const i of items) { const k = rowKey(i); if (k) same.set(k, [...(same.get(k) ?? []), i]); }
   const rows = items
+    .filter((item) => { const k = rowKey(item); return !k || same.get(k)![0] === item; })
     .map((item): YearRow => {
-      const cells = cols.map((c) => c.get(item.id) ?? null);
-      const values = cells.map((l) => (l && !l.skipped ? expected(l) : 0));
+      const k = rowKey(item);
+      const own = k ? same.get(k)! : [item];
+      const cells = cols.map((c) => own.map((i) => c.get(i.id)).find(Boolean) ?? null);
+      const values = cols.map((c) => round2(own.reduce((s, i) => { const l = c.get(i.id); return s + (l && !l.skipped ? expected(l) : 0); }, 0)));
       return { item, cells, values, total: round2(values.reduce((s, v) => s + v, 0)) };
     })
     .filter((r) => r.cells.some(Boolean))
