@@ -452,8 +452,11 @@ const amt = (n: number) => (n ? plain.format(n) : "");
  * Twelve months side by side, a row an item: a filled cell is a month the item falls due, so a row's pattern is
  * how often it comes. A filled cell opens that month of the item; an empty one, or a month's name, adds an item there.
  */
-function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder }: {
-  view: MoneyCtx; from: string; nowYm: string; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null };
+/** The five sizes the year table can be drawn at, smallest first; the middle one is the usual size. */
+const YEAR_ZOOM = [0.8, 0.9, 1, 1.1, 1.2];
+
+function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder, zoom = 1 }: {
+  view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null };
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
   onReorder?: (ids: string[]) => Promise<void> | void;
 }) {
@@ -534,7 +537,7 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
   const signed = (v: number) => `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`;
 
   return (
-    <div className="card yr" tabIndex={0} role="region" aria-label="The year, month by month">
+    <div className="card yr" tabIndex={0} role="region" aria-label="The year, month by month" style={{ "--yr-z": zoom } as React.CSSProperties}>
       <table>
         <thead>
           <tr>
@@ -966,6 +969,14 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
   const ym = picked ?? nowYm;
   // The year starts at the current month until it is moved by hand.
   const [yearPick, setYearPick] = useState<string | null>(null);
+  // How big the year table is drawn: one of YEAR_ZOOM, the middle being the usual size. Kept per device.
+  const [zoomAt, setZoomAt] = useState(2);
+  useEffect(() => { try { const n = Number(localStorage.getItem("money-year-zoom")); if (n >= 0 && n < YEAR_ZOOM.length) setZoomAt(n); } catch {} }, []);
+  const zoomBy = (d: number) => setZoomAt((n) => {
+    const z = Math.min(YEAR_ZOOM.length - 1, Math.max(0, n + d));
+    try { localStorage.setItem("money-year-zoom", String(z)); } catch {}
+    return z;
+  });
   const yearFrom = yearPick ?? nowYm;
 
   // Whose budget is showing: mine, or one circle's that has a family plan.
@@ -1155,6 +1166,14 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
         <MonthPicker month={yearFrom} now={nowYm} onPick={(m) => setYearPick(m === nowYm ? null : m)} className="heading-pick range-pick" label={`${monthLabel(yearFrom)} to ${monthLabel(shiftMonth(yearFrom, 11))}, choose the first month`}>{stamp(yearFrom)}<span aria-hidden>–</span>{stamp(shiftMonth(yearFrom, 11))}<span className="heading-caret" aria-hidden>▾</span></MonthPicker>
       </h1>
       {yearFrom !== nowYm && <button className="btn btn-sm" onClick={() => setYearPick(null)}><span className="yr-wide">This month</span><span className="yr-narrow">Now</span></button>}
+      <div className="toolbar-group yr-zoom" role="group" aria-label={`Table size, ${Math.round(YEAR_ZOOM[zoomAt] * 100)}%`}>
+        <button className="btn" disabled={zoomAt === 0} onClick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6" /></svg>
+        </button>
+        <button className="btn" disabled={zoomAt === YEAR_ZOOM.length - 1} onClick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6M10.5 7.5v6" /></svg>
+        </button>
+      </div>
     </>
   );
 
@@ -1168,7 +1187,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
   const tabStrip = (
     <div className="view-toggle money-tabs" role="group" aria-label="Money section">
-      {TABS.map((t) => <button key={t.value} className={tab === t.value ? "is-active" : ""} aria-pressed={tab === t.value} onClick={() => setTab(t.value)}>{t.label}</button>)}
+      {TABS.map((t) => <button key={t.value} data-label={t.label} className={tab === t.value ? "is-active" : ""} aria-pressed={tab === t.value} onClick={() => setTab(t.value)}>{t.label}</button>)}
     </div>
   );
   const scopeBar = families.length > 0 && (
@@ -1191,7 +1210,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
       <main className={`main ${panel ? "has-panel" : ""}`}>
         <section className="content">
-          <div className={`page ${tab === "year" ? "is-wide" : "is-roomy"}`}>
+          <div className="page is-wide">
             {/* One bar on every tab, laid out as on the Time side: arrows and the months on show, then the sections at the right end
                 (on a phone, one button that opens their list). Whose budget sits on its own line under it. */}
             <div className="toolbar yr-bar">
@@ -1243,7 +1262,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={YEAR_ZOOM[zoomAt]}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
                   onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })} />
                 <p className="ins-key yr-key"><span><i className="is-paid" />done</span><span><i className="is-plan" />still to come</span><span><i className="is-spill" />overdue</span></p>

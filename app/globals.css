@@ -798,6 +798,9 @@ p.outcome-reason { display: block; }
 /* Amounts line up in columns: same-width digits everywhere a figure is shown. */
 .money-amt { font-variant-numeric: tabular-nums; }
 .money-tabs { align-self: flex-start; }
+/* Each tab keeps the width of its bold label, so picking one never shifts the others. */
+.money-tabs button { display: inline-grid; place-items: center; }
+.money-tabs button::after { content: attr(data-label); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; }
 /* Six tabs are wider than a phone. There they share the width, so the page itself never has to scroll sideways. */
 @media (max-width: 599px) {
   .money-tabs { align-self: stretch; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -806,13 +809,13 @@ p.outcome-reason { display: block; }
 .page h2 { font-size: 17px; }
 /* The year: a row an item, a column a month. A filled cell is a month the item falls due, in its type's colour:
    solid once paid or received, faint while still to come. The names stay put while the months scroll under them. */
+/* Every Money tab takes the same width as the year, panel or not, so the bar above never moves between tabs. */
 .page.is-wide { max-width: 1360px; }
-/* The other Money tabs use a wide screen too, each in its own way, while no panel is open beside them.
-   Below that the wrappers drop out and the page is one column as before. (Not a container query: the content area
+/* On a wide screen with no panel open, the other tabs also lay their content out side by side, each in its own way.
+   Below that the wrappers drop out and each is one column. (Not a container query: the content area
    holds menus placed with position: fixed, which containment would pin to it.) */
 .month-cols, .month-side, .month-main, .bank-grid { display: contents; }
 @media (min-width: 1024px) {
-  .main:not(.has-panel) .page.is-roomy { max-width: 1360px; }
   /* The month: where it stands and its income at the side, held in view; the expenses, the long list, take the rest. */
   .main:not(.has-panel) .month-cols { display: grid; grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
   .main:not(.has-panel) .month-side, .main:not(.has-panel) .month-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -833,7 +836,7 @@ p.outcome-reason { display: block; }
 }
 /* One bar above the page, as on the Time side: arrows and the months on show on the left, the sections on the right.
    Whose budget is the line of chips under it. */
-.yr-bar { margin: 0; gap: 6px; }
+.yr-bar { margin: 0; gap: 6px; min-height: 38px; } /* as tall as the month arrows, so tabs without them start at the same height */
 .yr-bar .toolbar-title { flex: 0 1 auto; font-size: 16px; padding: 0 4px; }
 /* A month name is shorter than Time's "26 Nov": only as wide as the widest three-letter month, so nothing shifts from month to month. */
 .yr-bar .range-end { min-width: 2.3em; }
@@ -844,16 +847,18 @@ p.outcome-reason { display: block; }
 .yr-pick .select-pop { min-width: 150px; }
 /* The sections end the bar. */
 .yr-section { margin-left: auto; }
+.yr-zoom .btn:disabled { opacity: .35; cursor: default; }
+@media (max-width: 599px) { .yr-zoom { display: none; } } /* no room in the bar; a phone pinches to zoom */
 /* The grid scrolls inside itself, both ways, in what is left of the screen: the bar above it and the months' names stay where they are. */
 .yr { padding: 0; overflow: auto; max-height: calc(100dvh - var(--yr-above, 217px)); /* down to the key, with no slack under it */ min-height: 240px; overscroll-behavior: contain; background: none; border-color: transparent; box-shadow: none; }
-.yr table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.yr table { zoom: var(--yr-z, 1); width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 /* The card's surface is on the cells, not behind them, so the break between income and expenses can show the page through. */
 .yr th, .yr td { background: var(--surface); padding: 1px 2px; text-align: right; white-space: nowrap; font-weight: 400; border-bottom: 1px solid var(--line); }
 /* What each month leaves stays in sight at the foot of the grid, as the months' names do at its head. */
 /* What is left is the answer the grid works towards: its own tint, and a break above it like the one between income and expenses.
    The row is pinned, so the break is cut out of the scrolling box itself with a mask: rows passing under it are hidden there, and both edges of the cut are rounded.
    The scrollbars are hidden because a classic one would lift the row off the mask's measure. */
-.yr { --yr-foot: 36px; --yr-break: 12px; --yr-cut: calc(100% - var(--yr-foot) - var(--yr-break)); --yr-lip: calc(100% - var(--yr-foot) + var(--radius)); scrollbar-width: none;
+.yr { --yr-foot: calc(36px * var(--yr-z, 1)); /* the Left row, at the table's zoom */ --yr-break: 12px; --yr-cut: calc(100% - var(--yr-foot) - var(--yr-break)); --yr-lip: calc(100% - var(--yr-foot) + var(--radius)); scrollbar-width: none;
   mask:
     linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--yr-foot) - var(--yr-break) - var(--radius)) no-repeat,
     linear-gradient(#000 0 0) var(--radius) var(--yr-cut) / calc(100% - 2 * var(--radius)) var(--radius) no-repeat,
@@ -914,9 +919,9 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .yr-cell, .yr-add { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; min-height: 20px; padding: 0 6px; border: 0; border-radius: 6px; cursor: pointer; }
 /* Under a finger the cells keep a height that can be hit. */
 @media (pointer: coarse) { .yr-cell, .yr-add { min-height: 30px; } }
-.yr-cell { background: color-mix(in srgb, var(--a-bg, var(--ink-2)) 24%, var(--surface)); }
-.yr-cell.is-paid { background: var(--a-bg, var(--surface-2)); color: var(--a-ink, var(--ink)); font-weight: 600; }
-.yr-cell.is-skipped { background: none; color: var(--muted); text-decoration: line-through; }
+.yr-cell { background: none; } /* figures stand on the table; done shows as bold with a tick */
+.yr-cell.is-paid { font-weight: 600; }
+.yr-cell.is-skipped { color: var(--muted); text-decoration: line-through; }
 .yr-cell.is-late { box-shadow: inset 3px 0 0 var(--danger); }
 .yr-cell:hover { outline: 1.5px solid var(--a-bd, var(--line-2)); }
 .yr-add { background: none; color: transparent; }

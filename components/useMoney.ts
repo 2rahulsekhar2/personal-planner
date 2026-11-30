@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useTabSync } from "./useTabSync";
 import type { PlannerCtx } from "./usePlanner";
 import type { Bank, Increase, MoneyEntry, MoneyItem, MoneyType, Person, Proposal } from "@/lib/money";
 
@@ -101,7 +102,14 @@ export function useMoney(ctx: PlannerCtx) {
     [supabase, userId, status],
   );
 
-  return { status, lastMode, rememberMode, error, reload: load, ...data };
+  // Every money save calls reload, so the other open tabs reload as part of it.
+  const tellTabs = useTabSync("money", load);
+  const reload = useCallback(async () => {
+    await load();
+    tellTabs();
+  }, [load, tellTabs]);
+
+  return { status, lastMode, rememberMode, error, reload, ...data };
 }
 
 export type MoneyCtx = ReturnType<typeof useMoney>;
