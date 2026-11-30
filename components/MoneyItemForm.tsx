@@ -9,6 +9,7 @@ import { isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 import { DateTime, Info } from "luxon";
 import Select from "./Select";
+import { MoneyTimeline } from "./MoneyTimeline";
 
 const ARROW = { income: "M12 5v14M6 13l6 6 6-6", expense: "M12 19V5M6 11l6-6 6 6" };
 
@@ -245,14 +246,24 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
 
   return (
     <form className="form" onSubmit={save} noValidate>
+      {/* The item laid out along time as it is typed, every way of it on one line. A loan with no end date ends when it is paid off. */}
+      {start && <MoneyTimeline kind={kind} name={name} placeholder={isLoan ? "New loan" : expense ? "New expense" : "New income"} computed={!!isComputed} today={todayIso} ways={[
+        { freq: isLoan ? "monthly" : freq, start, end: freq === "once" ? null : end || (isLoan && stands && !stands.endless ? stands.ends ?? null : null), amount: value,
+          percent: freq === "once" || isComputed ? 0 : lentPct, on: money.repeatOn && !isLoan ? onFor(freq, on) : undefined,
+          steps: steps.flatMap((x) => { const a = parseAmount(x.amount); return x.from && a !== null ? [{ from: x.from, amount: a }] : []; }) },
+        ...(money.schedules && !isLoan && !isComputed ? ways.map((w) => ({ freq: w.freq, start: w.start, end: w.freq === "once" ? null : w.end || null, amount: w.amount.trim() ? parseAmount(w.amount) : null,
+          percent: w.freq === "once" ? 0 : Number(money.increases.find((i) => i.id === w.increase)?.percent ?? 0), on: money.repeatOn ? onFor(w.freq, w.on) : undefined })) : []),
+      ]} />}
       {scope && <p className="hint" style={{ margin: 0 }}>{canEdit ? `Shared with ${scope.name}.${needsOthers ? " Adding, changing or deleting it takes effect once every other member approves." : ""}` : `Shared with ${scope.name}. You are a viewer, so you cannot change it.`}</p>}
       {again?.reason && <div className="alert alert-warn">Rejected: {again.reason}</div>}
       <fieldset disabled={!canEdit} className="form" style={{ border: 0, padding: 0, margin: 0 }}>
-      <div className="segmented kind-switch" role="group" aria-label="Kind">
+      {/* One track, one thumb: it slides to the kind chosen, and the arrows turn to show which way the money goes. */}
+      <div className={`kind-switch is-${expense ? "out" : "in"}`} role="group" aria-label="Kind">
+        <span className="kind-thumb" aria-hidden />
         {(["expense", "income"] as const).map((k) => (
           <button type="button" key={k} className={`${k === "income" ? "is-in" : "is-out"} ${kind === k ? "is-active" : ""}`} aria-pressed={kind === k} onClick={() => { setKind(k); setType(""); setAdding(null); }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ARROW[k]} /></svg>
-            {k === "expense" ? "Expense item" : "Income item"}
+            <svg className="kind-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ARROW.expense} /></svg>
+            {k === "expense" ? "Expense" : "Income"}
           </button>
         ))}
       </div>
@@ -271,7 +282,7 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
           since it chooses the form. A stop's mark fills, in the type's colour, once it is answered. */}
       <div className={`steps act-${typeTone.get(type) ?? "slate"}`}>
         <Step icon="tag" name="What" set={!!name.trim() && !!type}>
-          <input className="input-lead" value={name} onChange={(e) => setName(e.target.value)} placeholder={isLoan ? "Home loan" : expense ? "Wifi bill" : "Salary"} aria-label="Name" autoFocus={!existing} />
+          <input className="input-lead" value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name this ${isLoan ? "loan" : expense ? "expense" : "income"}`} aria-label="Name" autoFocus={!existing} />
           <div role="group" aria-label={expense ? "Expense type" : "Income type"}>
             <div className="chips chips-xs" id="money-type" style={{ marginTop: 0 }}>
               {money.types.filter((t) => t.kind === kind && (!t.archived_at || t.id === type)).map((t) => {
