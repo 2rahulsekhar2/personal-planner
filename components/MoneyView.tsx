@@ -10,7 +10,7 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, movedTo, carried, carryOver, loanNow, bankPosition, byPerson, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankPosition, byPerson, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -188,7 +188,7 @@ const sharedDay = (lines: Line[]) => (lines.length > 1 && lines.every((l) => l.d
  */
 function Lines({ lines, meta, onToggle, onOpen, empty, locked, flat, groupBy, onReorder }: {
   lines: Line[]; meta?: (l: Line) => React.ReactNode; onToggle: (l: Line) => void; onOpen: (l: Line) => void; empty: string; locked?: boolean; flat?: boolean;
-  groupBy?: (typeId: string | null) => { name: string; tone: string | null };
+  groupBy?: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
   // Given, the lines can be moved within their list: held and dragged on a touch screen; right-click, Move, on a computer.
   onReorder?: (ids: string[]) => Promise<void> | void;
 }) {
@@ -251,7 +251,7 @@ function Lines({ lines, meta, onToggle, onOpen, empty, locked, flat, groupBy, on
     const total = live.reduce((sum, l) => sum + expected(l), 0);
     const done = live.filter((l) => l.paid);
     return { key: id ?? "none", ...groupBy(id), own, live, total, done, settled: done.reduce((sum, l) => sum + expected(l), 0) };
-  }).sort((a, b) => b.total - a.total);
+  }).sort(byGroupPlace);
 
   return (
     <div className="money-groups">
@@ -452,19 +452,44 @@ const amt = (n: number) => (n ? plain.format(n) : "");
  * Twelve months side by side, a row an item: a filled cell is a month the item falls due, so a row's pattern is
  * how often it comes. A filled cell opens that month of the item; an empty one, or a month's name, adds an item there.
  */
+/** The narrowest and widest the year's names can be dragged to, in the table's own pixels. */
+const NAME_W = [96, 480];
 /** The five sizes the year table can be drawn at, smallest first; the middle one is the usual size. */
 const YEAR_ZOOM = [0.8, 0.9, 1, 1.1, 1.2];
 
-function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder, zoom = 1 }: {
-  view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null };
+function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder, onTypeOrder, zoom = 1, who }: {
+  view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
-  onReorder?: (ids: string[]) => Promise<void> | void;
+  onReorder?: (ids: string[]) => Promise<void> | void; onTypeOrder?: (ids: string[]) => Promise<void> | void; who?: string | null;
 }) {
   // A row is moved within its type the way a month's line is: right-click, Move; or held and dragged on a touch screen.
   const { move, grip, keys, moveMenu } = useMove(onReorder);
+  // A whole type's group is moved the same way, by its heading row; it takes its items with it.
+  const { move: groupMove, grip: groupGrip, keys: groupKeys, moveMenu: groupMenu } = useMove(onTypeOrder);
   const { months, rows } = useMemo(() => yearRows(view.items, view.entries, view.increases, from), [view.items, view.entries, view.increases, from]);
   // The types folded shut, each down to its row of totals.
   const [shut, setShut] = useState<Set<string>>(new Set());
+  // How wide the names are, dragged by the edge of the Item heading. Null is the usual width. Kept per person on this device.
+  const widthKey = `money-year-names:${who ?? ""}`;
+  const [nameW, setNameW] = useState<number | null>(null);
+  useEffect(() => { try { const n = Number(localStorage.getItem(widthKey)); setNameW(n >= NAME_W[0] && n <= NAME_W[1] ? n : null); } catch {} }, [widthKey]);
+  const sizeNames = (w: number | null) => {
+    const z = w === null ? null : Math.round(Math.min(NAME_W[1], Math.max(NAME_W[0], w)));
+    setNameW(z);
+    try { if (z === null) localStorage.removeItem(widthKey); else localStorage.setItem(widthKey, String(z)); } catch {}
+  };
+  const dragNames = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const grip = e.currentTarget;
+    const th = grip.parentElement!;
+    // On screen a pixel is 1/zoom of the table's own, so the drag is scaled back to the table's pixels.
+    const x0 = e.clientX, w0 = th.getBoundingClientRect().width / zoom;
+    grip.setPointerCapture(e.pointerId);
+    const onMove = (m: PointerEvent) => setNameW(Math.min(NAME_W[1], Math.max(NAME_W[0], Math.round(w0 + (m.clientX - x0) / zoom))));
+    const onUp = (u: PointerEvent) => { grip.removeEventListener("pointermove", onMove); sizeNames(w0 + (u.clientX - x0) / zoom); };
+    grip.addEventListener("pointermove", onMove);
+    grip.addEventListener("pointerup", onUp, { once: true });
+    grip.addEventListener("pointercancel", onUp, { once: true });
+  };
   if (!view.items.length) return <p className="empty card">No items yet. Add an income or an expense, and the months it falls in show here.</p>;
   const sums = (rs: typeof rows) => months.map((_, n) => rs.reduce((s, r) => s + r.values[n], 0));
   const now = (ym: string) => (ym === nowYm ? "is-now" : "");
@@ -479,9 +504,12 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
         const mine = own.filter((r) => r.item.type_id === id);
         // In the place each was given by hand, ahead of the rest; while one is picked up, as it is being moved.
         const shown = move && mine.some((r) => r.item.id === move.id) ? move.ids.flatMap((m) => mine.filter((r) => r.item.id === m)) : byPlace(mine);
-        return { id, ...groupBy(id), rows: shown };
+        return { id, ...groupBy(id), rows: shown, total: shown.reduce((s, r) => s + r.total, 0) };
       })
-      .sort((a, b) => b.rows.reduce((s, r) => s + r.total, 0) - a.rows.reduce((s, r) => s + r.total, 0));
+      .sort(byGroupPlace);
+    // While a group is picked up, the groups stand as it is being moved; one with no type stays where it falls.
+    if (groupMove && groups.some((g) => g.id === groupMove.id)) groups.sort((a, b) => (a.id ? groupMove.ids.indexOf(a.id) : Infinity) - (b.id ? groupMove.ids.indexOf(b.id) : Infinity));
+    const typeIds = groups.flatMap((g) => (g.id ? [g.id] : []));
     return (
       <tbody className={kind === "income" ? "yr-in" : "yr-out"}>
         {/* A break in the table between money in and money out. */}
@@ -491,12 +519,12 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
         {groups.map((g) => (
           <Fragment key={g.id ?? "none"}>
             {groups.length > 1 && (
-              <tr className={`yr-type ${g.tone ? `act-${g.tone}` : ""}`}>
+              <tr className={`yr-type ${g.tone ? `act-${g.tone}` : ""} ${groupMove?.id === g.id ? "is-moving" : ""}`} {...(g.id ? groupGrip(g.id, typeIds) : {})}>
                 <th scope="rowgroup">
-                  <button className="yr-fold" aria-expanded={!shut.has(`${kind}:${g.id}`)} onClick={() => setShut((was) => { const next = new Set(was); if (!next.delete(`${kind}:${g.id}`)) next.add(`${kind}:${g.id}`); return next; })}>
+                  {groupMove?.id === g.id && g.id ? <span className="yr-moving"><span className="yr-name">{g.name}</span>{groupKeys(g.id, typeIds)}</span> : <button className="yr-fold" aria-expanded={!shut.has(`${kind}:${g.id}`)} onClick={() => setShut((was) => { const next = new Set(was); if (!next.delete(`${kind}:${g.id}`)) next.add(`${kind}:${g.id}`); return next; })}>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
                     <span>{g.name}</span>
-                  </button>
+                  </button>}
                 </th>
                 {figures(sums(g.rows))}
               </tr>
@@ -514,9 +542,9 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
                   return (
                     <td key={ym} className={now(ym)}>
                       {l ? (
-                        <button className={`yr-cell ${g.tone ? `act-${g.tone}` : "is-none"} ${l.paid ? "is-paid" : ""} ${l.skipped ? "is-skipped" : ""} ${late ? "is-late" : ""}`} aria-label={`${r.item.name}, ${monthLabel(ym)}: ${inr(expected(l))}, ${l.skipped ? "skipped" : l.paid ? word : late ? `not ${word}, overdue` : `not ${word}`}`} onClick={() => onLine(r.item.id, ym)}>
+                        <button className={`yr-cell ${g.tone ? `act-${g.tone}` : "is-none"} ${l.paid ? "is-paid" : ""} ${l.skipped ? "is-skipped" : ""} ${late ? "is-late" : ""}`} aria-label={`${r.item.name}, ${monthLabel(ym)}: ${inr(l.skipped ? expected(l) : r.values[n])}, ${l.skipped ? "skipped" : l.paid ? word : late ? `not ${word}, overdue` : `not ${word}`}`} onClick={() => onLine(l.item.id, ym)}>
                           {l.paid && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-                          {plain.format(expected(l))}
+                          {plain.format(l.skipped ? expected(l) : r.values[n])}
                         </button>
                       ) : canEdit ? <button className="yr-add" aria-label={`Add ${kind === "expense" ? "an expense" : "an income"} in ${monthLabel(ym)}`} onClick={() => onAdd(ym, kind)}>＋</button> : null}
                     </td>
@@ -537,11 +565,16 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
   const signed = (v: number) => `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`;
 
   return (
-    <div className="card yr" tabIndex={0} role="region" aria-label="The year, month by month" style={{ "--yr-z": zoom } as React.CSSProperties}>
+    <div className="card yr" tabIndex={0} role="region" aria-label="The year, month by month" style={{ "--yr-z": zoom, ...(nameW !== null && { "--yr-name": `${nameW}px` }) } as React.CSSProperties}>
       <table>
         <thead>
           <tr>
-            <th scope="col">Item</th>
+            <th scope="col">Item
+              <span className="yr-name-grip" role="separator" aria-orientation="vertical" aria-label="Width of the names" tabIndex={0} title="Drag to widen; double-click for the usual width"
+                aria-valuemin={NAME_W[0]} aria-valuemax={NAME_W[1]} aria-valuenow={nameW ?? 172}
+                onPointerDown={dragNames} onDoubleClick={() => sizeNames(null)}
+                onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 10 : e.key === "ArrowLeft" ? -10 : 0; if (d) { e.preventDefault(); sizeNames((nameW ?? 172) + d); } }} />
+            </th>
             {months.map((ym, n) => {
               // The year is said where it starts: on the first column, and on each January.
               const label = <>{short(ym).toFormat("LLL")}{(n === 0 || ym.endsWith("-01")) && <span>{ym.slice(0, 4)}</span>}</>;
@@ -561,7 +594,7 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
           </tr>
         </tfoot>
       </table>
-      {moveMenu}
+      {moveMenu}{groupMenu}
     </div>
   );
 }
@@ -682,7 +715,11 @@ function Items({ view, today, canEdit, onOpen, onNew }: { view: MoneyCtx; today:
     const percent = (i.freq !== "once" && i.increase_id && pct.get(i.increase_id)) || 0;
     const owes = i.loan && !i.formula ? loanNow(i, percent, today).balance : null;
     const amount = i.formula ? thisMonth.get(i.id)?.budget ?? 0 : amountOn(i, later ? i.start_date : ended ? i.end_date! : today, percent);
-    const weight = ended || owes === 0 ? 0 : i.formula ? amount : perMonth(amount, i.freq);
+    // Its other ways count too, each while it runs.
+    // A week with several days chosen comes that many times a week.
+    const times = (w: { freq: MoneyFreq; weekdays?: number[] | null }) => (w.freq === "weekly" ? Math.max(1, w.weekdays?.length ?? 0) : 1);
+    const more = (i.schedules ?? []).reduce((n, s) => n + (s.end_date && s.end_date < today ? 0 : perMonth(Number(s.amount), s.freq) * times(s)), 0);
+    const weight = ended || owes === 0 ? more : i.formula ? amount : perMonth(amount, i.freq) * times(i) + more;
     return [i.id, { ended, later, owes, amount, weight }] as const;
   }));
   const text = q.trim().toLowerCase();
@@ -1049,8 +1086,8 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
   );
   // A section's heading: its name, a dot a line (filled once paid or received), and the button that adds one.
   // A type keeps the colour it has on Setup and Insights.
-  const typeAt = new Map([...view.types].sort((a, b) => a.kind.localeCompare(b.kind)).map((t, n) => [t.id, { name: t.name, tone: TONES[n % TONES.length] as string | null }]));
-  const groupBy = (id: string | null) => (id ? typeAt.get(id) : undefined) ?? { name: id ? "A removed type" : "No type", tone: null };
+  const typeAt = new Map([...view.types].sort((a, b) => a.kind.localeCompare(b.kind)).map((t, n) => [t.id, { name: t.name, tone: TONES[n % TONES.length] as string | null, place: t.sort_order ?? null }]));
+  const groupBy = (id: string | null) => (id ? typeAt.get(id) : undefined) ?? { name: id ? "A removed type" : "No type", tone: null, place: null };
   // Inside a type's group the type is already said: only the bank is left to show.
   const bankOnly = (l: Line) => {
     const bank = l.item.bank_id ? bankAt.get(l.item.bank_id) : undefined;
@@ -1098,6 +1135,14 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
     await money.reload();
   };
   const onReorder = canEdit && money.ordering ? reorder : undefined;
+  // The same for whole groups: each type is given its place, and its items go with it.
+  const reorderTypes = async (ids: string[]) => {
+    const res = await Promise.all(ids.map((id, i) => supabase.from("money_types").update({ sort_order: i }).eq("id", id)));
+    const failed = res.find((r) => r.error)?.error;
+    if (failed) ctx.toast("error", `Couldn’t save the order: ${failed.message}`);
+    await money.reload();
+  };
+  const onTypeOrder = canEdit && money.typeOrdering ? reorderTypes : undefined;
   const togglePaid = (l: Line) => {
     const word = l.item.kind === "expense" ? "paid" : "received";
     return write(supabase.from("money_entries").upsert({ item_id: l.item.id, month: `${ym}-01`, paid_at: l.paid ? null : new Date().toISOString() }), l.paid ? `${l.item.name} marked not ${word}` : `${l.item.name} ${word}`);
@@ -1262,7 +1307,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={YEAR_ZOOM[zoomAt]}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={YEAR_ZOOM[zoomAt]} who={ctx.userId} onTypeOrder={onTypeOrder}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
                   onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })} />
                 <p className="ins-key yr-key"><span><i className="is-paid" />done</span><span><i className="is-plan" />still to come</span><span><i className="is-spill" />overdue</span></p>

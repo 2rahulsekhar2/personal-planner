@@ -705,9 +705,34 @@ textarea { resize: vertical; }
 .amt-step .icon-btn { width: 30px; height: 30px; font-size: 13px; }
 .amt-add { align-self: flex-start; margin-top: 8px; }
 /* A one-time item's further dates, under its first: each a date field and a way to take it out. */
-.more-date { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.more-date input { width: auto; }
-.more-date .icon-btn { width: 30px; height: 30px; font-size: 13px; }
+/* Which days a repeating item falls on, between how often and its dates. */
+.on-days { margin-top: 10px; }
+.on-day { margin-top: 10px; }
+.on-day .select { max-width: 120px; }
+/* These pickers sit at the panel's left edge: their lists open rightward, no wider than needed, so none is cut off. */
+.on-day .select-pop { left: 0; right: auto; min-width: 100%; width: max-content; transform-origin: top left; }
+.on-date { display: flex; gap: 8px; }
+.on-date .select:last-child { max-width: 180px; }
+/* An item's further ways, each its own When and How much, under the first. */
+.ways { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.way { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); box-shadow: none; }
+.way-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.way-head .icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
+.way-head { align-items: center; }
+.when-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; } /* a line that wraps (weekdays, a yearly date) sits clear of how often */
+.when-row > .when-freq { flex: 0 1 160px; }
+.when-row > .on-days { flex-basis: 100%; margin-top: 0; }
+.when-row > .on-day { flex: 1 1 120px; min-width: 0; margin-top: 0; }
+/* A day and a month are too wide to sit beside how often: they take the next line, each list wide enough for its text. */
+.when-row > .on-year { flex-basis: 100%; }
+.on-date .select:first-child { flex: 0 0 90px; }
+.on-date .select:last-child { flex: 0 1 170px; }
+.when-freq .select-pop { left: 0; right: auto; min-width: 100%; width: max-content; transform-origin: top left; }
+.amt-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+.amt-row > .amt-main { flex: 1 1 140px; min-width: 0; }
+.amt-row > .amt-inc { flex: 0 1 140px; }
+.way-freq { flex: 0 1 180px; min-width: 0; }
+.amt-inc .select-pop, .way-inc .select-pop, .way-freq .select-pop { left: 0; right: auto; min-width: 100%; width: max-content; transform-origin: top left; }
 /* A section's name with its picture. */
 .named { display: inline-flex; align-items: center; gap: 6px; }
 .named svg { flex-shrink: 0; }
@@ -858,7 +883,7 @@ p.outcome-reason { display: block; }
 /* What is left is the answer the grid works towards: its own tint, and a break above it like the one between income and expenses.
    The row is pinned, so the break is cut out of the scrolling box itself with a mask: rows passing under it are hidden there, and both edges of the cut are rounded.
    The scrollbars are hidden because a classic one would lift the row off the mask's measure. */
-.yr { --yr-foot: calc(36px * var(--yr-z, 1)); /* the Left row, at the table's zoom */ --yr-break: 12px; --yr-cut: calc(100% - var(--yr-foot) - var(--yr-break)); --yr-lip: calc(100% - var(--yr-foot) + var(--radius)); scrollbar-width: none;
+.yr { --yr-foot: calc(36px * var(--yr-z, 1)); --yr-break: calc(12px * var(--yr-z, 1)); /* the Left row and the break above it, as drawn at the table's zoom; inside the table they are 36px and 12px, which its zoom scales to these */ --yr-cut: calc(100% - var(--yr-foot) - var(--yr-break)); --yr-lip: calc(100% - var(--yr-foot) + var(--radius)); scrollbar-width: none;
   mask:
     linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--yr-foot) - var(--yr-break) - var(--radius)) no-repeat,
     linear-gradient(#000 0 0) var(--radius) var(--yr-cut) / calc(100% - 2 * var(--radius)) var(--radius) no-repeat,
@@ -869,13 +894,17 @@ p.outcome-reason { display: block; }
     radial-gradient(circle var(--radius) at 100% 100%, #000 97%, #0000) 0 var(--yr-lip) / var(--radius) var(--radius) no-repeat,
     radial-gradient(circle var(--radius) at 0 100%, #000 97%, #0000) 100% var(--yr-lip) / var(--radius) var(--radius) no-repeat; }
 .yr::-webkit-scrollbar { display: none; }
-.yr tfoot :is(th, td) { position: sticky; bottom: 0; z-index: 2; box-sizing: border-box; height: var(--yr-foot); border-bottom: 0; background: var(--warn-soft); }
-.yr tfoot .yr-gap td { position: sticky; bottom: var(--yr-foot); height: var(--yr-break); }
+.yr tfoot :is(th, td) { position: sticky; bottom: 0; z-index: 2; box-sizing: border-box; height: 36px; border-bottom: 0; background: var(--warn-soft); }
+.yr tfoot .yr-gap td { position: sticky; bottom: 36px; height: 12px; }
 .yr tfoot tr > :first-child { z-index: 3; color: var(--warn); }
 .yr tfoot .is-now { background: color-mix(in srgb, var(--now) 14%, var(--warn-soft)); }
-.yr tr > :first-child { position: sticky; left: 0; z-index: 1; width: 172px; min-width: 172px; max-width: 172px; padding: 0 8px 0 14px; text-align: left; background: var(--surface); border-right: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
+.yr tr > :first-child { position: sticky; left: 0; z-index: 1; width: var(--yr-name, 172px); min-width: var(--yr-name, 172px); max-width: var(--yr-name, 172px); padding: 0 8px 0 14px; text-align: left; background: var(--surface); border-right: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
 .yr thead th { position: sticky; top: 0; z-index: 2; padding: 3px 2px; color: var(--muted); vertical-align: bottom; background: var(--surface); }
 .yr thead th:first-child { z-index: 3; }
+/* The edge of the Item heading: drag it to make the names wider or narrower. */
+.yr-name-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 1; }
+.yr-name-grip::after { content: ""; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 2px; border-radius: 1px; background: var(--line-2); opacity: 0; transition: opacity .15s; }
+.yr thead th:first-child:hover .yr-name-grip::after, .yr-name-grip:focus-visible::after, .yr-name-grip:active::after { opacity: 1; background: var(--accent); }
 .yr thead th:first-child, .yr thead .yr-total { padding-bottom: 7px; }
 .yr .is-now { background: color-mix(in srgb, var(--now) 9%, var(--surface)); }
 .yr thead .is-now { color: var(--ink); background: color-mix(in srgb, var(--now) 9%, var(--surface)); box-shadow: inset 0 3px 0 var(--now); }
@@ -893,7 +922,7 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .yr .yr-out .yr-kind > * { background: var(--accent-soft); border-bottom-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .yr .yr-out .yr-kind th { color: var(--accent-text); }
 /* Between the two, the table stops and starts again: a strip of the page behind it. */
-.yr .yr-gap td { position: static; width: auto; max-width: none; height: var(--yr-break); padding: 0; background: none; border: 0; }
+.yr .yr-gap td { position: static; width: auto; max-width: none; height: 12px; padding: 0; background: none; border: 0; }
 /* Each table closes and opens with round corners at the break, like the card's own. */
 .yr .yr-in tr:last-child > :first-child { border-bottom-left-radius: var(--radius); }
 .yr .yr-in tr:last-child > :last-child { border-bottom-right-radius: var(--radius); }
@@ -937,7 +966,7 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
   .yr-bar .yr-pick { max-width: 96px; }
 }
 @media (max-width: 599px) {
-  .yr tr > :first-child { width: 124px; min-width: 124px; max-width: 124px; padding-left: 12px; }
+  .yr tr > :first-child { width: var(--yr-name, 124px); min-width: var(--yr-name, 124px); max-width: var(--yr-name, 124px); padding-left: 12px; }
   .yr-month { min-width: 56px; }
 }
 /* The month at a glance: what it leaves, then money in over money out on one scale. The solid part of each

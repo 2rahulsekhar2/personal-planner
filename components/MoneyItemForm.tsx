@@ -4,12 +4,12 @@ import type { PlannerCtx } from "./usePlanner";
 import type { MoneyCtx } from "./useMoney";
 import { Named, Step } from "./FormBits";
 import { TONES } from "./MoneySetup";
-import { amountPeriods, oneAName, evalFormula, formulaLoops, FREQ_LABELS, inr, loanEmi, loanNow, loanSchedule, monthLines, withParts, type FormulaToken, type Loan, monthLabel, parseAmount, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountPeriods, oneAName, evalFormula, formulaLoops, FREQ_LABELS, inr, loanEmi, loanNow, loanSchedule, monthLines, withParts, type FormulaToken, type Loan, monthLabel, parseAmount, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal, type RepeatOn } from "@/lib/money";
 import { isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
-import { DateTime } from "luxon";
+import { DateTime, Info } from "luxon";
+import Select from "./Select";
 
-const FREQ_MARK: Record<MoneyFreq, string> = { once: "1", daily: "D", weekly: "W", monthly: "M", yearly: "Y" };
 const ARROW = { income: "M12 5v14M6 13l6 6 6-6", expense: "M12 19V5M6 11l6-6 6 6" };
 
 /**
@@ -30,9 +30,17 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
   const [steps, setSteps] = useState<{ from: string; amount: string }[]>(() => [...(from?.amount_steps ?? [])].sort((a, b) => a.from.localeCompare(b.from)).map((x) => ({ from: x.from, amount: String(x.amount) })));
   const [freq, setFreq] = useState<MoneyFreq>(from?.freq ?? "monthly");
   const [start, setStart] = useState(from?.start_date ?? date ?? todayISO(ctx.tz));
-  // A one-time item's further dates: each saved as a one-time item of its own, alike but for the date.
-  const [moreDates, setMoreDates] = useState<string[]>([]);
   const [end, setEnd] = useState(from?.end_date ?? "");
+  // The days it falls on: weekdays every week, a day of the month every month, a day and month every year.
+  // Until they are picked, they follow the start date.
+  const [on, setOn] = useState<On>(() => onOf(from, from?.start_date ?? date ?? todayISO(ctx.tz)));
+  const [onPicked, setOnPicked] = useState(!!(from?.weekdays?.length || from?.on_day || from?.on_month));
+  const startOn = (v: string) => { setStart(v); if (!onPicked) setOn(onOf(null, v)); };
+  // More ways the item comes, each its own When and How much, as typed. The When and How much above are the first.
+  const [ways, setWays] = useState<{ freq: MoneyFreq; start: string; end: string; amount: string; increase: string; on: On; picked?: boolean }[]>(() => (from?.schedules ?? []).map((s) => ({ freq: s.freq, start: s.start_date, end: s.end_date ?? "", amount: String(s.amount), increase: (s.increase_id === undefined ? from?.increase_id : s.increase_id) ?? "", on: onOf(s, s.start_date), picked: true })));
+  // The yearly increases to pick from: none, or one of the budget's, an archived one only when it is the one in use.
+  const increaseOptions = (current: string) => [{ value: "", label: "None" }, ...money.increases.filter((i) => !i.archived_at || i.id === current).map((i) => ({ value: i.id, label: i.name.includes("%") ? i.name : `${Number(i.percent)}% ${i.name}` }))];
+  const setWay = (n: number, change: Partial<(typeof ways)[number]>) => setWays(ways.map((w, m) => (m === n ? { ...w, ...change } : w)));
   const [bank, setBank] = useState(from?.bank_id ?? "");
   const [type, setType] = useState(from?.type_id ?? "");
   const [increase, setIncrease] = useState(from?.increase_id ?? "");
@@ -180,9 +188,9 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
     if (!bank) return setError(`Choose the bank it ${expense ? "is paid from" : "comes into"}.`);
     if (!type) return setError(`Choose ${expense ? "an expense" : "an income"} type.`);
     if (freq !== "once" && last && last < start) return setError("The last date is before the first.");
-    const extra = freq === "once" && !isLoan ? moreDates : [];
-    if (extra.some((d) => !d)) return setError("Give each added date a day, or remove it.");
-    if (new Set([start, ...extra]).size !== extra.length + 1) return setError("The same date is there twice.");
+    const onBad = (f: MoneyFreq, o: On) => (f === "weekly" && !o.weekdays.length ? "Choose at least one day of the week." : f === "yearly" && Number(o.day) > daysIn(Number(o.month)) ? `${Info.months("long")[Number(o.month) - 1]} has no day ${o.day}.` : null);
+    const bad = isLoan ? null : onBad(freq, on) ?? ways.map((w) => onBad(w.freq, w.on)).find(Boolean);
+    if (bad) return setError(bad);
     // A one-time item has one amount. Otherwise each change needs a date after the first date, its own day, and a figure.
     const changes = freq === "once" || isComputed ? [] : steps.filter((x) => !closing || x.from <= closing).map((x) => ({ from: x.from, amount: parseAmount(x.amount) }));
     if (changes.some((x) => !x.from || x.amount === null)) return setError("Give each change of amount a date and a figure, or remove it.");
@@ -190,6 +198,10 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
     if (last && changes.some((x) => x.from > last)) return setError("A change of amount starts after the last date.");
     if (new Set(changes.map((x) => x.from)).size !== changes.length) return setError("Two changes of amount start on the same day.");
     changes.sort((a, b) => a.from.localeCompare(b.from));
+    const more = isLoan || isComputed ? [] : ways.map((w) => ({ freq: w.freq, start_date: w.start, end_date: w.freq === "once" ? null : w.end || null, amount: parseAmount(w.amount), increase_id: w.freq === "once" ? null : w.increase || null, ...(money.repeatOn ? onFor(w.freq, w.on) : {}) }));
+    if (more.some((w) => !w.start_date)) return setError("Give each added way a date, or remove it.");
+    if (more.some((w) => w.amount === null)) return setError("Give each added way an amount as a number, or remove it.");
+    if (more.some((w) => w.end_date && w.end_date < w.start_date)) return setError("An added way’s last date is before its first.");
     setSaving(true);
     const row = {
       kind, name: name.trim(), amount: value, freq, start_date: start, end_date: freq === "once" ? null : last || null,
@@ -200,20 +212,16 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
       ...(money.loans ? { loan: isLoan ? loan : null } : {}),
       // Likewise (0022). shortcut: only items of the budget in view are offered, but the database does not check it; validate in money_propose if formulas are ever written outside this form
       ...(money.formulas ? { formula: isComputed ? tokens : null } : {}),
+      // Likewise (0026).
+      ...(money.schedules ? { schedules: more } : {}),
+      // Likewise (0027). A loan falls on its first EMI date's day.
+      ...(money.repeatOn ? onFor(isLoan ? "once" : freq, on) : {}),
     };
     const result = scope ? await ask(existing ? "change" : "add", row) : existing ? await supabase.from("money_items").update(row).eq("id", existing.id) : await supabase.from("money_items").insert(row);
     if (result.error) { setSaving(false); return setError(`Couldn’t save: ${result.error.message}`); }
-    // The further dates are new items, whether this one was new or not.
-    if (extra.length) {
-      const rows = extra.map((d) => ({ ...row, start_date: d }));
-      const more = scope
-        ? (await Promise.all(rows.map((r) => supabase.rpc("money_propose", { p_circle: scope.id, p_action: "add", p_item: null, p_payload: r })))).find((r) => r.error) ?? { error: null }
-        : await supabase.from("money_items").insert(rows);
-      if (more.error) { setSaving(false); await money.reload(); return setError(`Saved the first date, but not the others: ${more.error.message}`); }
-    }
     setSaving(false);
     await money.reload();
-    toast("ok", result.data === "pending" ? `Sent to ${scope!.name} for approval` : closing ? `${row.name} closed from ${fmtDay(closing)}` : extra.length ? `${row.name} ${existing ? "updated, and added" : "added"} on ${extra.length + (existing ? 0 : 1)} ${extra.length + (existing ? 0 : 1) === 1 ? "more date" : "dates"}` : existing ? `${row.name} updated` : `${row.name} added`);
+    toast("ok", result.data === "pending" ? `Sent to ${scope!.name} for approval` : closing ? `${row.name} closed from ${fmtDay(closing)}` : existing ? `${row.name} updated` : `${row.name} added`);
     onDone();
   }
 
@@ -277,30 +285,20 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
         </Step>
 
         <Step icon="clock" name="When" set={!!start}>
+          {/* How often, and beside it the day it falls on; a week's days take a line of their own. */}
           {!isLoan && (
-            <div role="group" aria-label="Repeats">
-              <div className="chips chips-xs" id="money-freq" style={{ marginTop: 0 }}>
-                {(Object.keys(FREQ_LABELS) as MoneyFreq[]).map((v) => (
-                  <button type="button" key={v} className={`chip ${freq === v ? "is-selected" : ""}`} aria-pressed={freq === v} onClick={() => setFreq(v)}><span className="freq-mark" aria-hidden>{FREQ_MARK[v]}</span>{FREQ_LABELS[v]}</button>
-                ))}
+            <div className="when-row">
+              <div className="field when-freq">
+                <span>Repeats</span>
+                <Select id="money-freq" value={freq} options={(Object.keys(FREQ_LABELS) as MoneyFreq[]).map((v) => ({ value: v, label: FREQ_LABELS[v] }))} onChange={(v) => setFreq(v as MoneyFreq)} />
               </div>
+              {money.repeatOn && <OnPicker id="money-on" freq={freq} on={on} onChange={(o) => { setOn(o); setOnPicked(true); }} />}
             </div>
           )}
           <div className="field-row">
-            <label className="field"><span><Named icon="clock">{isLoan ? "First EMI date" : freq === "once" ? "Date" : "First date"}</Named></span><input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-            {freq !== "once" && (!isLoan || end) && <label className="field"><span>Last date <span className="muted">(optional)</span></span><input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} /></label>}
+            <label className="field"><span><Named icon="clock">{isLoan ? "First EMI date" : freq === "once" ? "Date" : "Start date"}</Named></span><input type="date" value={start} onChange={(e) => startOn(e.target.value)} /></label>
+            {freq !== "once" && (!isLoan || end) && <label className="field"><span>End date <span className="muted">(optional)</span></span><input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} /></label>}
           </div>
-          {freq === "once" && !isLoan && (
-            <>
-              {moreDates.map((d, n) => (
-                <div key={n} className="more-date">
-                  <input type="date" value={d} aria-label={`Date ${n + 2}`} onChange={(e) => setMoreDates(moreDates.map((x, m) => (m === n ? e.target.value : x)))} />
-                  <button type="button" className="icon-btn" aria-label={`Remove date ${n + 2}`} onClick={() => setMoreDates(moreDates.filter((_, m) => m !== n))}>×</button>
-                </div>
-              ))}
-              <button type="button" className="chip chip-dashed amt-add" onClick={() => setMoreDates([...moreDates, ""])}>＋ Add date</button>
-            </>
-          )}
         </Step>
 
         <Step icon="coin" name="How much" set={isComputed ? tokens.length > 0 && formulaOk : value !== null}>
@@ -359,8 +357,10 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
               </fieldset>
             )}
             {/* The amount, and how it changes over time: a row for each stretch, the first from the first date. */}
-            {!isComputed && <fieldset className="field">
-              <legend><Named icon="coin">{isLoan ? "EMI" : "Budget amount"}</Named>{freq !== "once" && <span className="muted"> ({isLoan ? "each month" : "each time"})</span>}</legend>
+            {/* The amount and its yearly increase side by side, to keep the step short; they wrap on a narrow panel. */}
+            <div className="amt-row">
+            {!isComputed && <fieldset className="field amt-main">
+              <legend><Named icon="coin">{isLoan ? "EMI" : "Amount"}</Named>{freq !== "once" && <span className="muted"> ({isLoan ? "each month" : "each time"})</span>}</legend>
               {/* The amounts over time as steps, the one in force today lit. */}
               {freq !== "once" && periods.length > 1 && (
                 <div className="amt-chart" aria-hidden>
@@ -383,23 +383,16 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
                   </div>
                 ))}
               </div>
-              {freq !== "once" && money.steps && (
-                <button type="button" className="chip chip-dashed amt-add" onClick={() => setSteps([...steps, { from: "", amount: "" }])}>＋ Change the amount from a date</button>
-              )}
               {isLoan && emiOwn && usual !== null && value !== usual && <button type="button" className="chip chip-dashed amt-add" onClick={() => setEmiOwn(false)}>Use the usual EMI, {inr(usual)}</button>}
               {isLoan && !emiOwn && <span className="hint">Worked out from the loan.</span>}
             </fieldset>}
             {freq !== "once" && !isComputed && (
-              <fieldset className="field">
-                <legend><Named icon="trend">Yearly increase</Named></legend>
-                <div className="chips chips-xs" id="money-increase" style={{ marginTop: 0 }}>
-                  <button type="button" className={`chip ${!increase ? "is-selected" : ""}`} aria-pressed={!increase} onClick={() => setIncrease("")}>None</button>
-                  {money.increases.filter((i) => !i.archived_at || i.id === increase).map((i) => (
-                    <button type="button" key={i.id} className={`chip ${increase === i.id ? "is-selected" : ""}`} aria-pressed={increase === i.id} title={i.name} onClick={() => setIncrease(i.id)}><strong>{Number(i.percent)}%</strong>{i.name}</button>
-                  ))}
-                </div>
-              </fieldset>
+              <div className="field amt-inc">
+                <span><Named icon="trend">Yearly increase</Named></span>
+                <Select id="money-increase" value={increase} options={increaseOptions(increase)} onChange={setIncrease} />
+              </div>
             )}
+            </div>
             {isLoan && (
               <>
                 {curve && (
@@ -429,6 +422,38 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
               </>
             )}
           </div>
+          {/* More ways it comes: each its own how often, from when, and how much, counted in the same item's months. */}
+          {money.schedules && !isLoan && !isComputed && (
+            <div className="ways">
+              {ways.map((w, n) => (
+                <fieldset key={n} className="way card">
+                  <legend className="sr-only">Way {n + 2}</legend>
+                  {/* Compact: how often and the yearly increase as lists, the dates and the amount side by side. */}
+                  <div className="way-head">
+                    <div className="way-freq" aria-label={`Way ${n + 2}: repeats`}>
+                      <Select id={`money-way-${n}`} value={w.freq} options={(Object.keys(FREQ_LABELS) as MoneyFreq[]).map((v) => ({ value: v, label: FREQ_LABELS[v] }))} onChange={(v) => setWay(n, { freq: v as MoneyFreq })} />
+                    </div>
+                    <button type="button" className="icon-btn" aria-label={`Remove way ${n + 2}`} title="Remove" onClick={() => setWays(ways.filter((_, m) => m !== n))}>×</button>
+                  </div>
+                  {money.repeatOn && <OnPicker id={`money-on-${n}`} freq={w.freq} on={w.on} onChange={(o) => setWay(n, { on: o, picked: true })} />}
+                  <div className="field-row">
+                    <label className="field"><span>{w.freq === "once" ? "Date" : "Start date"}</span><input type="date" value={w.start} onChange={(e) => setWay(n, { start: e.target.value, ...(w.picked ? {} : { on: onOf(null, e.target.value) }) })} /></label>
+                    {w.freq !== "once" && <label className="field"><span>End date <span className="muted">(optional)</span></span><input type="date" value={w.end} min={w.start} onChange={(e) => setWay(n, { end: e.target.value })} /></label>}
+                  </div>
+                  <div className="field-row">
+                    <label className="field"><span>Amount {w.freq !== "once" && <span className="muted">(each time)</span>}</span><input inputMode="decimal" value={w.amount} placeholder="₹" onChange={(e) => setWay(n, { amount: e.target.value })} /></label>
+                    {w.freq !== "once" && (
+                      <div className="field way-inc">
+                        <span>Yearly increase</span>
+                        <Select id={`money-way-inc-${n}`} value={w.increase} options={increaseOptions(w.increase)} onChange={(v) => setWay(n, { increase: v })} />
+                      </div>
+                    )}
+                  </div>
+                </fieldset>
+              ))}
+              <button type="button" className="chip chip-dashed amt-add" onClick={() => setWays([...ways, { freq, start: "", end: "", amount: "", increase: "", on }])}>＋ Add another when and how much</button>
+            </div>
+          )}
         </Step>
 
         {/* The bank: where an expense is paid from, where income comes to. */}
@@ -604,4 +629,56 @@ export function MoneyLineForm({ ctx, money, line, ym, shared, canEdit, onEditIte
       </div>
     </form>
   );
+}
+
+/** The days a repeating item falls on, as picked: weekdays (1 = Monday), and a day and month as text for the pickers. */
+type On = { weekdays: number[]; day: string; month: string };
+/** What an item already says, or failing that its first date's weekday, day and month. */
+function onOf(x: RepeatOn | null | undefined, start: string): On {
+  const d = DateTime.fromISO(start);
+  const ok = d.isValid;
+  return { weekdays: x?.weekdays?.length ? [...x.weekdays] : ok ? [d.weekday] : [1], day: String(x?.on_day ?? (ok ? d.day : 1)), month: String(x?.on_month ?? (ok ? d.month : 1)) };
+}
+/** The columns to save for a way of coming: only those its frequency uses. */
+const onFor = (freq: MoneyFreq, o: On): RepeatOn => ({
+  weekdays: freq === "weekly" ? [...o.weekdays].sort() : null,
+  on_day: freq === "monthly" || freq === "yearly" ? Number(o.day) : null,
+  on_month: freq === "yearly" ? Number(o.month) : null,
+});
+/** Days in a month, counting 29 for February: a date picked for every year may be 29 February. */
+const daysIn = (month: number) => DateTime.fromObject({ year: 2024, month }).daysInMonth!;
+
+/** Which days a repeating item falls on: weekdays for every week, a day for every month, a day and month for every year. */
+function OnPicker({ id, freq, on, onChange }: { id: string; freq: MoneyFreq; on: On; onChange: (o: On) => void }) {
+  const days = (max: number) => Array.from({ length: max }, (_, n) => ({ value: String(n + 1), label: String(n + 1) }));
+  if (freq === "weekly") {
+    const names = Info.weekdays("short");
+    return (
+      <div className="chips chips-xs on-days" role="group" aria-label="On these days">
+        {names.map((label, n) => {
+          const wd = n + 1;
+          const picked = on.weekdays.includes(wd);
+          return <button type="button" key={wd} className={`chip ${picked ? "is-selected" : ""}`} aria-pressed={picked} aria-label={Info.weekdays("long")[n]} onClick={() => onChange({ ...on, weekdays: picked ? on.weekdays.filter((x) => x !== wd) : [...on.weekdays, wd] })}>{label}</button>;
+        })}
+      </div>
+    );
+  }
+  if (freq === "monthly") return (
+    <div className="field on-day">
+      <span id={`${id}-l`}>Day of the month</span>
+      <Select id={id} value={on.day} options={days(31)} onChange={(v) => onChange({ ...on, day: v })} />
+      {Number(on.day) > 28 && <span className="hint">In a shorter month, on its last day.</span>}
+    </div>
+  );
+  if (freq === "yearly") return (
+    <div className="field on-day on-year">
+      <span>Date each year</span>
+      <div className="on-date">
+        <Select id={id} value={on.day} options={days(daysIn(Number(on.month)))} onChange={(v) => onChange({ ...on, day: v })} />
+        <Select id={`${id}-m`} value={on.month} options={Info.months("long").map((label, n) => ({ value: String(n + 1), label }))} onChange={(v) => onChange({ ...on, month: v, day: String(Math.min(Number(on.day), daysIn(Number(v)))) })} />
+      </div>
+      {on.month === "2" && on.day === "29" && <span className="hint">In other years, on 28 February.</span>}
+    </div>
+  );
+  return null;
 }
