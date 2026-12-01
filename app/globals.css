@@ -1179,33 +1179,29 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-jump:hover { color: var(--accent-text); }
 .ledger-jump .kit-mono { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
 .bank { scroll-margin-top: 80px; }
-/* Banks are kept in the summary: a bank's balance is a button, the pencil at the row's end renames or archives it,
-   and the form opens in a row of its own under it. */
+/* Banks are kept in the summary, in place: the pencil by a name or a balance turns that text into a field where it
+   stands, with a cursor and an underline and no box. Enter or clicking away saves; Escape puts it back. */
 .ledger-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ledger-sum-head .sum-left { margin: 0; }
-.bank-edit { width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); }
-.bank-edit[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
-.bank-bal-edit { display: inline-flex; flex-direction: column; align-items: flex-end; margin: -5px -8px -5px 0; padding: 4px 8px; border: 1px dashed var(--line-2); border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bank-name-edit { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.bank-pencil { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; color: var(--muted); }
+.bank-pencil:hover { color: var(--ink); }
+.bank-bal-edit { display: inline-flex; margin: -4px -6px -4px 0; padding: 3px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bank-bal-edit:hover { background: var(--surface-2); }
 .bank-bal-figure { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-.bank-bal-edit .bank-bal-figure { flex-direction: row; align-items: center; gap: 6px; font-weight: 600; }
-.ledger-table .bank-bal-figure small, .bank-bal-edit small { font-size: 11px; font-weight: 400; color: var(--muted); }
-.bank-bal-edit svg { color: var(--muted); }
-.bank-bal-edit:hover, .bank-bal-edit[aria-expanded="true"] { border-color: var(--line-2); background: var(--surface-2); }
+.bank-bal-line { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.bank-bal-line svg { color: var(--muted); }
+.ledger-table .bank-bal-figure small { font-size: 11px; font-weight: 400; color: var(--muted); }
 .bank-bal-edit.is-neg { color: var(--danger); }
-/* No balance yet: the figure asks to be filled in. */
-.bank-bal-edit.is-unset { border-color: var(--accent); color: var(--accent-text); font-size: 13px; }
+.bank-bal-edit.is-unset { color: var(--accent-text); font-size: 13px; }
 .bank-bal-edit.is-unset svg { color: inherit; }
-.ledger-table .bank-act { width: 1%; padding-left: 6px; }
-.ledger-table tr.is-editing { background: var(--surface-2); }
-.ledger-table tr.bank-form-row { border-top: 0; }
-.ledger-table tr.bank-form-row td { padding: 0 0 6px; text-align: left; white-space: normal; }
-.bank-form-row .bank-form { margin: 0; border-radius: 0 0 14px 14px; border-top: 0; }
-.bank-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 4px 0 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
-.bank-form .field { flex: 1 1 160px; margin: 0; }
-.bank-form .field input { width: 100%; min-width: 0; background: var(--surface); }
-.bank-form .alert { flex-basis: 100%; margin: 0; }
-.bank-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
-.bank-form-actions .kit-archive { margin-left: auto; }
+:is(.ledger-sum, .bank-empty) input.inline-field { width: auto; min-height: 0; padding: 0 0 1px; border: 0; border-bottom: 1.5px solid var(--accent); border-radius: 0; background: transparent; font: inherit; color: inherit; outline: none; }
+:is(.ledger-sum, .bank-empty) input.inline-field.is-num { text-align: right; font-weight: 600; }
+:is(.ledger-sum, .bank-empty) input.inline-field::placeholder { color: var(--muted); font-weight: 400; }
+.bank-archive { margin-left: 8px; font-size: 12px; color: var(--muted); }
+.bank-new { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.bank-ok { color: var(--ok); }
+.ledger-table tr.bank-new-row td { text-align: left; }
 .bank-archived { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 13px; }
 .bank-archived .chip { min-height: 26px; font-size: 12px; }
 .bank-empty { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
@@ -1224,12 +1220,13 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
   .ledger-sum { min-width: 0; }
   .ledger-table :is(th, td) { padding-left: 6px; }
   .ledger-jump { max-width: 88px; }
-  .ledger-table .bank-edit { width: 26px; height: 26px; }
+  .bank-pencil { width: 22px; height: 22px; }
+  .bank-new { flex-wrap: nowrap; gap: 8px; }
+  :is(.ledger-sum, .bank-empty) .bank-new input.inline-field { flex: 1 1 0; min-width: 0; }
   .ledger-table .bank-bal-edit { margin-right: -4px; padding: 4px 6px; }
   .ledger-jump .kit-mono { display: none; }
   .ledger-jump-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bank-bal-edit.is-unset { font-size: 12px; }
-  .bank-form .field { flex-basis: 100%; }
 }
 .bank-dots { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 -4px; padding-top: 12px; border-top: 1px solid var(--line); }
 .bank-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink-2); }

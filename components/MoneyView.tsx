@@ -605,72 +605,78 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
  * with what the bank holds after it, and the gap at the end. Paid items stay listed, struck through: they are in the
  * balance already. A balance that dips below zero part-way through shows in red on the row where it happens.
  */
-type BankDraft = { id?: string; name: string; balance: string; only?: "balance" };
 const PENCIL = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>;
 
-/**
- * A bank's own form, opened in the summary under its row: the balance alone (pressing the figure), or name and
- * balance (adding a bank, or the pencil at the row's end, where it can also be archived). A new balance carries today's date.
- */
-function BankForm({ ctx, view, scope, draft, setDraft, onClose }: { ctx: PlannerCtx; view: MoneyCtx; scope: Circle | null; draft: BankDraft; setDraft: (d: BankDraft) => void; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const was = draft.id ? view.banks.find((b) => b.id === draft.id) : undefined;
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    const name = draft.name.trim();
-    const balance = parseAmount(draft.balance);
-    if (!name) return setError("Give the bank a name.");
-    if (balance === null) return setError("Enter the balance as a number, like 25,000.");
-    const row = { name, balance, ...(!was || Number(was.balance) !== balance ? { balance_at: todayISO(ctx.tz) } : {}) };
-    setBusy(true);
-    const { error } = was ? await ctx.supabase.from("money_banks").update(row).eq("id", was.id) : await ctx.supabase.from("money_banks").insert(scope ? { ...row, circle_id: scope.id } : row);
-    setBusy(false);
-    if (error) return setError(`Couldn’t save: ${error.message}`);
-    onClose();
-    await view.reload();
-    ctx.toast("ok", was ? (draft.only ? `${name} balance updated` : `${name} saved`) : `${name} added`);
-  }
-  async function archive() {
-    if (!was || busy) return;
-    const { error } = await ctx.supabase.from("money_banks").update({ archived_at: new Date().toISOString() }).eq("id", was.id);
-    if (error) return setError(`Couldn’t archive: ${error.message}`);
-    onClose();
-    await view.reload();
-    ctx.toast("ok", `${was.name} archived. Its items keep it; restore it from the foot of Banks.`);
-  }
+/** A word or figure that turns into a field where it stands, cursor in it: Enter or clicking away saves, Escape puts it back. */
+function InlineField({ value, label, numeric, placeholder, onSave, onCancel }: { value: string; label: string; numeric?: boolean; placeholder?: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(value);
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save && v.trim() && v.trim() !== value) onSave(v);
+    else onCancel();
+  };
   return (
-    <form className={`bank-form ${draft.only ? "is-balance" : ""}`} onSubmit={save} noValidate>
-      {!draft.only && <label className="field"><span>Bank name</span><input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="HDFC Bank" autoFocus /></label>}
-      <label className="field">
-        <span>{draft.only ? `Balance in ${draft.name} today` : "Balance today"}</span>
-        <input value={draft.balance} onChange={(e) => setDraft({ ...draft, balance: e.target.value })} placeholder="₹" inputMode="decimal" autoFocus={!!draft.only} onFocus={(e) => e.currentTarget.select()} />
-      </label>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      <div className="bank-form-actions">
-        <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? "Saving…" : was ? (draft.only ? "Update balance" : "Save bank") : "Add bank"}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
-        {was && !draft.only && <button type="button" className="btn btn-ghost btn-sm kit-archive" onClick={archive}>Archive</button>}
-      </div>
-    </form>
+    <input
+      className={`inline-field ${numeric ? "is-num" : ""}`} value={v} aria-label={label} placeholder={placeholder} autoFocus size={Math.max(numeric ? 7 : 8, v.length + 1)}
+      inputMode={numeric ? "decimal" : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => finish(true)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); finish(e.key === "Enter"); } }}
+    />
+  );
+}
+
+/** A new bank, typed into the summary where it will sit: its name, what it holds today, then Enter. */
+function NewBank({ onAdd, onCancel }: { onAdd: (name: string, balance: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [balance, setBalance] = useState("");
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") { e.preventDefault(); onAdd(name, balance); }
+    if (e.key === "Escape") { e.preventDefault(); onCancel(); }
+  };
+  return (
+    <span className="bank-new">
+      <input className="inline-field" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} placeholder="Bank name" aria-label="New bank's name" autoFocus size={14} />
+      <input className="inline-field is-num" value={balance} onChange={(e) => setBalance(e.target.value)} onKeyDown={keys} placeholder="Balance today" aria-label="New bank's balance today" inputMode="decimal" size={12} />
+      <button className="icon-btn bank-ok" aria-label="Add bank" title="Add (Enter)" onClick={() => onAdd(name, balance)}>✓</button>
+      <button className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={onCancel}>✕</button>
+    </span>
   );
 }
 
 function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ctx: PlannerCtx; scope: Circle | null; view: MoneyCtx; lines: Line[]; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void }) {
-  const [draft, setDraft] = useState<BankDraft | null>(null);
-  const close = () => setDraft(null);
+  type Bank = MoneyCtx["banks"][number];
+  const [edit, setEdit] = useState<{ id: string; field: "name" | "balance" } | null>(null);
+  const [adding, setAdding] = useState(false);
   // A shared bank is changed only by the person who added it.
-  const mine = (b: MoneyCtx["banks"][number]) => canEdit && (!b.user_id || b.user_id === ctx.userId);
+  const mine = (b: Bank) => canEdit && (!b.user_id || b.user_id === ctx.userId);
   const archived = view.banks.filter((b) => b.archived_at);
-  const restore = async (b: MoneyCtx["banks"][number]) => {
-    const { error } = await ctx.supabase.from("money_banks").update({ archived_at: null }).eq("id", b.id);
-    if (error) return ctx.toast("error", `Couldn’t restore: ${error.message}`);
+  const write = async (q: PromiseLike<{ error: { message: string } | null }>, done: string) => {
+    const { error } = await q;
+    if (error) return ctx.toast("error", `Couldn’t save: ${error.message}`);
     await view.reload();
-    ctx.toast("ok", `${b.name} restored`);
+    ctx.toast("ok", done);
   };
-  const form = (d: BankDraft) => <BankForm ctx={ctx} view={view} scope={scope} draft={d} setDraft={setDraft} onClose={close} />;
-  const adding = draft && !draft.id;
+  const BAD_AMOUNT = "Enter the balance as a number, like 25,000.";
+  // A new balance carries today's date: it is what the bank held on the day it was typed.
+  const save = (b: Bank, field: "name" | "balance", text: string) => {
+    setEdit(null);
+    if (field === "name") return write(ctx.supabase.from("money_banks").update({ name: text.trim() }).eq("id", b.id), `Renamed to ${text.trim()}`);
+    const n = parseAmount(text);
+    if (n === null) return ctx.toast("error", BAD_AMOUNT);
+    return write(ctx.supabase.from("money_banks").update({ balance: n, balance_at: todayISO(ctx.tz) }).eq("id", b.id), `${b.name} balance updated`);
+  };
+  const add = (name: string, text: string) => {
+    const n = text.trim() ? parseAmount(text) : 0;
+    if (!name.trim()) return ctx.toast("error", "Give the bank a name.");
+    if (n === null) return ctx.toast("error", BAD_AMOUNT);
+    setAdding(false);
+    const row = { name: name.trim(), balance: n, ...(text.trim() ? { balance_at: todayISO(ctx.tz) } : {}) };
+    return write(ctx.supabase.from("money_banks").insert(scope ? { ...row, circle_id: scope.id } : row), `${row.name} added`);
+  };
+  const archive = (b: Bank) => { setEdit(null); return write(ctx.supabase.from("money_banks").update({ archived_at: new Date().toISOString() }).eq("id", b.id), `${b.name} archived`); };
+  const restore = (b: Bank) => write(ctx.supabase.from("money_banks").update({ archived_at: null }).eq("id", b.id), `${b.name} restored`);
+  const newBank = <NewBank onAdd={add} onCancel={() => setAdding(false)} />;
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
     b, pos: bankPosition(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
   }));
@@ -682,7 +688,7 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
       <section className="card bank-empty">
         <h2>Your banks</h2>
         <p className="muted">Add each bank with what it holds today. Its page then shows the month: what comes in, what goes out, and what is left.</p>
-        {canEdit ? form(draft ?? { name: "", balance: "" }) : <p className="muted">None yet.</p>}
+        {!canEdit ? <p className="muted">None yet.</p> : adding ? newBank : <div><button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>+ Add bank</button></div>}
       </section>
       {stray.length > 0 && (
         <section className="card bank">
@@ -701,40 +707,47 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
         <section className={`card ledger-sum ${left < 0 ? "is-short" : ""}`}>
           <div className="ledger-sum-head">
             <p className="sum-left"><strong>{signed(left)}</strong> {left < 0 ? "short at month end" : "left at month end"}</p>
-            {canEdit && <button className="btn btn-sm" aria-expanded={!!adding} onClick={() => setDraft(adding ? null : { name: "", balance: "" })}>{adding ? "Cancel" : "+ Add bank"}</button>}
+            {canEdit && !adding && <button className="btn btn-sm" onClick={() => { setEdit(null); setAdding(true); }}>+ Add bank</button>}
           </div>
-          {adding && form(draft)}
           <table className="ledger-table">
-            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th><th scope="col" className="bank-act"><span className="sr-only">Change</span></th></tr></thead>
+            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th></tr></thead>
             <tbody>
-              {/* Each bank is kept here: press its balance to update it to today's, the pencil to rename or archive it. */}
+              {/* Each bank is kept here, in place: the pencil by its name or its balance turns that into a field. */}
               {banks.map(({ b, pos, balance, tone }) => {
                 const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
-                const editing = draft?.id === b.id;
+                const at = edit?.id === b.id ? edit.field : null;
+                const mono = <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>;
                 return (
-                  <Fragment key={b.id}>
-                    <tr className={`${pos.after < 0 ? "is-short" : ""} ${editing ? "is-editing" : ""}`}>
-                      <th scope="row"><button className="ledger-jump" onClick={() => jump(b.id)}><span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span><span className="ledger-jump-name">{b.name}</span></button></th>
-                      <td>
-                        {mine(b)
-                          ? <button className={`bank-bal-edit ${asOf ? "" : "is-unset"} ${balance < 0 ? "is-neg" : ""}`} aria-expanded={editing && !!draft.only} aria-label={asOf ? `${b.name} balance ${signed(balance)}, as of ${asOf}. Update it` : `Enter ${b.name} balance`} onClick={() => setDraft(editing && draft.only ? null : { id: b.id, name: b.name, balance: asOf ? String(Number(b.balance)) : "", only: "balance" })}>
-                              <span className="bank-bal-figure">{asOf ? signed(balance) : "Enter balance"}{PENCIL}</span>
-                              {asOf && <small>{asOf}</small>}
+                  <tr key={b.id} className={pos.after < 0 ? "is-short" : ""}>
+                    <th scope="row">
+                      {at === "name"
+                        ? <span className="bank-name-edit">{mono}<InlineField value={b.name} label={`${b.name}'s new name`} onSave={(t) => save(b, "name", t)} onCancel={() => setEdit(null)} />
+                            {/* Pressed before the field loses focus, so the rename is not saved first. */}
+                            <button className="link bank-archive" onMouseDown={(e) => e.preventDefault()} onClick={() => archive(b)}>Archive</button></span>
+                        : <span className="bank-name-edit">
+                            <button className="ledger-jump" onClick={() => jump(b.id)}>{mono}<span className="ledger-jump-name">{b.name}</span></button>
+                            {mine(b) && <button className="icon-btn bank-pencil" aria-label={`Rename ${b.name}`} title="Rename" onClick={() => { setAdding(false); setEdit({ id: b.id, field: "name" }); }}>{PENCIL}</button>}
+                          </span>}
+                    </th>
+                    <td>
+                      {at === "balance"
+                        ? <span className="bank-bal-figure"><InlineField numeric value={asOf ? String(balance) : ""} placeholder="₹" label={`${b.name} balance today`} onSave={(t) => save(b, "balance", t)} onCancel={() => setEdit(null)} /><small>today</small></span>
+                        : mine(b)
+                          ? <button className={`bank-bal-edit ${asOf ? "" : "is-unset"} ${balance < 0 ? "is-neg" : ""}`} aria-label={asOf ? `${b.name} balance ${signed(balance)}, as of ${asOf}. Change it` : `Enter ${b.name} balance`} onClick={() => { setAdding(false); setEdit({ id: b.id, field: "balance" }); }}>
+                              <span className="bank-bal-figure"><span className="bank-bal-line">{asOf ? signed(balance) : "Enter balance"}{PENCIL}</span>{asOf && <small>{asOf}</small>}</span>
                             </button>
                           : <span className="bank-bal-figure">{signed(balance)}{asOf && <small>{asOf}</small>}</span>}
-                      </td>
-                      <td className="is-in">{pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "–"}</td>
-                      <td className="is-out">{pos.expenseDue ? `− ${inr(pos.expenseDue)}` : "–"}</td>
-                      <td className="is-left">{signed(pos.after)}</td>
-                      <td className="bank-act">{mine(b) && <button className="icon-btn bank-edit" aria-label={`Rename or archive ${b.name}`} title="Rename or archive" aria-expanded={editing && !draft.only} onClick={() => setDraft(editing && !draft.only ? null : { id: b.id, name: b.name, balance: String(Number(b.balance)) })}>{PENCIL}</button>}</td>
-                    </tr>
-                    {editing && <tr className="bank-form-row"><td colSpan={6}>{form(draft)}</td></tr>}
-                  </Fragment>
+                    </td>
+                    <td className="is-in">{pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "–"}</td>
+                    <td className="is-out">{pos.expenseDue ? `− ${inr(pos.expenseDue)}` : "–"}</td>
+                    <td className="is-left">{signed(pos.after)}</td>
+                  </tr>
                 );
               })}
+              {adding && <tr className="bank-new-row"><td colSpan={5}>{newBank}</td></tr>}
             </tbody>
             {banks.length > 1 && (
-              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td><td className="bank-act" /></tr></tfoot>
+              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td></tr></tfoot>
             )}
           </table>
           {archived.length > 0 && (
