@@ -802,10 +802,12 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
               <h2>{b.name}</h2>
             </div>
             <ol className="ledger" aria-label={`${b.name} this month`}>
-              {/* The month starts from what the bank holds; it is updated in the summary above. */}
+              {/* Two columns: Budget, the plan, in grey; Actual, what counts with what is ticked, in ink. */}
+              <li className="ledger-row ledger-cols" aria-hidden><span className="ledger-what" /><span className="ledger-amt">Budget</span><span className="ledger-bal">Actual</span></li>
+              {/* The month starts from what the bank holds, in both; it is updated in the summary above. */}
               <li className="ledger-row is-open">
                 <span className="ledger-what">{asOf ? `Balance on ${asOf}` : "No balance entered yet"}{who(b) ? <span className="muted">, by {who(b)}</span> : null}</span>
-                <span className="ledger-amt" />
+                <span className={`ledger-amt ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
                 <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
               </li>
               {rows.length === 0 && <li className="ledger-row is-none"><span className="ledger-what muted">Nothing comes in or goes out this month.</span></li>}
@@ -815,17 +817,21 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                 const verb = kind === "expense" ? "paid" : "received";
                 const total = part.reduce((n, r) => n + expected(r.line) * (r.line.skipped ? 0 : 1), 0);
                 const done = part.filter((r) => r.line.paid).length;
+                const sign = kind === "income" ? "+ " : "− ";
+                const now = kind === "income" ? m.received : m.unpaid; // what this side adds to Actual
                 return (
                   <li key={kind} className={`ledger-part is-${kind}`}>
                     {/* Each side under its own heading, with what it comes to and how much of it is settled. */}
                     <div className="ledger-part-head">
-                      <h3>{kind === "income" ? "Coming in" : "Going out"}</h3>
-                      <span className="ledger-part-count">{done} of {part.length} {verb}</span>
-                      <span className="ledger-part-total">{kind === "income" ? "+ " : "− "}{inr(Math.round(total * 100) / 100)}</span>
+                      <span className="ledger-part-title"><h3>{kind === "income" ? "Coming in" : "Going out"}</h3>
+                      <span className="ledger-part-count">{done} of {part.length} {verb}</span></span>
+                      <span className="ledger-part-total is-budget">{sign}{inr(Math.round(total * 100) / 100)}</span>
+                      <span className="ledger-part-total">{now ? `${sign}${inr(now)}` : "–"}</span>
                     </div>
                     <ol className="ledger">
                       {part.map(({ line: l, balance: after }) => {
-
+                        // Actual counts an income once it is received, and an expense until it is paid.
+                        const counts = !l.skipped && (kind === "income" ? l.paid : !l.paid);
                         return (
                           <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
                             <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
@@ -835,9 +841,12 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                               <span className="ledger-name">{l.item.name}</span>
                               <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
                             </button>
-                            <span className="ledger-amt">{kind === "income" ? "+ " : "− "}{inr(expected(l))}</span>
-                            {/* The plan's balance after this item. A skipped one moves nothing. */}
-                            <span className={`ledger-bal ${after < 0 ? "is-neg" : ""}`} aria-label={l.skipped ? "Balance unchanged" : `Balance then ${signed(after)}`}>{l.skipped ? "" : signed(after)}</span>
+                            {/* Budget: the planned amount, with the plan's running balance under it, small. */}
+                            <span className="ledger-amt" aria-label={`Budget ${sign}${inr(expected(l))}`}>
+                              {sign}{inr(expected(l))}
+                              {!l.skipped && <small className={`ledger-run ${after < 0 ? "is-neg" : ""}`} aria-label={`plan balance then ${signed(after)}`}>{signed(after)}</small>}
+                            </span>
+                            <span className={`ledger-bal ${counts ? "" : "is-none"}`} aria-label={counts ? `Actual ${sign}${inr(expected(l))}` : "Not in actual"}>{counts ? `${sign}${inr(expected(l))}` : "–"}</span>
                           </li>
                         );
                       })}
@@ -845,16 +854,11 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                   </li>
                 );
               })}
-              {/* The month's end, two ways: as planned, and as it stands with what is ticked. */}
-              <li className={`ledger-row is-close ${m.budget < 0 ? "is-neg" : ""}`}>
-                <span className="ledger-what">Budget<span className="ledger-when">Balance + all income − all expenses</span></span>
-                <span className="ledger-amt muted">{signed(balance)} + {inr(m.income)} − {inr(m.expense)}</span>
-                <span className="ledger-bal">{signed(m.budget)}</span>
-              </li>
-              <li className={`ledger-row is-close is-actual ${m.actual < 0 ? "is-neg" : ""}`}>
-                <span className="ledger-what">Actual<span className="ledger-when">Balance + income received − expenses not yet paid</span></span>
-                <span className="ledger-amt muted">{signed(balance)} + {inr(m.received)} − {inr(m.unpaid)}</span>
-                <span className="ledger-bal">{signed(m.actual)}</span>
+              {/* The month's end, in both columns: balance + in − out. */}
+              <li className="ledger-row is-close">
+                <span className="ledger-what">Month end<span className="ledger-when">Balance + in − out</span></span>
+                <span className={`ledger-amt ${m.budget < 0 ? "is-neg" : ""}`}>{signed(m.budget)}</span>
+                <span className={`ledger-bal ${m.actual < 0 ? "is-neg" : ""}`}>{signed(m.actual)}</span>
               </li>
             </ol>
           </section>

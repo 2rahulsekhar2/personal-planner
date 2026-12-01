@@ -1129,7 +1129,9 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .bank-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-mono.is-none { background: none; border: 1.5px dashed var(--line-2); color: var(--muted); }
 .ledger { list-style: none; margin: 0; padding: 0; }
-.ledger-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(88px, auto); align-items: center; column-gap: 12px; min-height: 46px; padding: 6px 0; border-top: 1px solid var(--line); }
+/* Columns: tick, what, Budget (the plan, in grey), Actual (what counts with what is ticked). The section heads use the same widths. */
+.ledger { --col-b: 108px; --col-a: 112px; }
+.ledger-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) var(--col-b) var(--col-a); align-items: center; column-gap: 12px; min-height: 46px; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); }
 .ledger-row.is-open > .ledger-what, .ledger-row.is-close > .ledger-what, .ledger-row.is-none > .ledger-what { grid-column: 1 / 3; }
 .ledger-row.is-open { border-top: 0; min-height: 38px; }
 .ledger-row.is-open .ledger-what { font-size: 13px; color: var(--ink-2); }
@@ -1138,30 +1140,38 @@ button.ledger-what { cursor: pointer; }
 button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledger-when { font-size: 12px; color: var(--muted); }
-.ledger-amt { text-align: right; white-space: nowrap; color: var(--ink-2); }
-.ledger-row.is-income .ledger-amt { color: var(--ok); }
+.ledger-amt { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.ledger-amt.is-neg { color: color-mix(in srgb, var(--danger) 70%, var(--muted)); }
+/* The plan's running balance: there if wanted, barely. */
+.ledger-run { font-size: 10px; opacity: .7; }
+.ledger-run.is-neg { color: var(--danger); }
 .ledger-bal { text-align: right; white-space: nowrap; font-weight: 600; }
+.ledger-row.is-income .ledger-bal { color: var(--ok); }
+.ledger-bal.is-none { color: var(--muted); font-weight: 400; }
 .ledger-bal.is-neg { color: var(--danger); }
-.ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name, .ledger-row.is-done .ledger-amt, .ledger-row.is-skipped .ledger-amt { color: var(--muted); text-decoration: line-through; }
+.ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name { color: var(--muted); text-decoration: line-through; }
+.ledger-row.is-skipped .ledger-amt { text-decoration: line-through; }
+.ledger-cols { min-height: 0; padding-top: 0; padding-bottom: 2px; border-top: 0; font-size: 12px; color: var(--muted); }
+.ledger-cols .ledger-bal { font-weight: 500; color: var(--ink-2); }
+.ledger-cols + .ledger-row.is-open { border-top: 1px solid var(--line); }
 /* What comes in and what goes out, each under its own heading with its total, a gap apart. Money in is green
    throughout; money out stays in ink. */
 .ledger-part { margin-top: 14px; }
-.ledger-part-head { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
+.ledger-part-head { display: grid; grid-template-columns: minmax(0, 1fr) var(--col-b) var(--col-a); align-items: baseline; column-gap: 12px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
+.ledger-part-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .ledger-part.is-income .ledger-part-head { background: var(--ok-soft); }
 .ledger-part-head h3 { font-size: 14px; font-weight: 600; }
 .ledger-part.is-income .ledger-part-head h3, .ledger-part.is-income .ledger-part-total { color: var(--ok); }
 .ledger-part-count { flex: 1; font-size: 12px; color: var(--muted); }
-.ledger-part-total { font-weight: 700; white-space: nowrap; }
+.ledger-part-total { font-weight: 700; white-space: nowrap; text-align: right; }
+.ledger-part-total.is-budget { font-size: 13px; font-weight: 600; color: var(--muted); }
+.ledger-part.is-income .ledger-part-total.is-budget { color: color-mix(in srgb, var(--ok) 60%, var(--muted)); }
 .ledger-part .ledger-row:first-child { border-top: 0; }
 /* The month's end, under a double rule: the figure the page is for. */
 .ledger-row.is-close { margin-top: 14px; border-top: 3px double var(--line-2); }
 .ledger-row.is-close .ledger-what { font-weight: 600; }
-.ledger-row.is-close .ledger-amt { font-size: 12px; }
+.ledger-row.is-close .ledger-amt { font-size: 15px; font-weight: 600; }
 .ledger-row.is-close .ledger-bal { font-size: 19px; letter-spacing: -.01em; }
-.ledger-row.is-close.is-neg .ledger-bal { color: var(--danger); }
-/* Actual sits straight under Budget: the same month, with only what has been ticked off. */
-.ledger-row.is-close.is-actual { margin-top: 0; border-top: 1px solid var(--line); }
-.ledger-row.is-close .ledger-amt { white-space: normal; }
 /* On top, the banks side by side as a statement summary; a bank's name jumps to its page. */
 .ledger-sum { overflow-x: auto; font-variant-numeric: tabular-nums; }
 .ledger-table { width: 100%; min-width: 520px; margin-top: 10px; border-collapse: collapse; }
@@ -1220,7 +1230,11 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
   .ledger-row > .task-check { grid-area: c; }
   .ledger-row > .ledger-what { grid-area: w; }
   .ledger-row > .ledger-bal { grid-area: b; }
-  .ledger-row > .ledger-amt { grid-area: a; font-size: 12px; }
+  .ledger-row > .ledger-amt { grid-area: a; flex-direction: row; gap: 6px; font-size: 12px; }
+  .ledger-cols { display: none; }
+  .ledger-part-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .ledger-part-total.is-budget { grid-row: 2; grid-column: 2; }
+  .ledger-row.is-close .ledger-amt { font-size: 13px; }
   .ledger-row.is-open > .ledger-what, .ledger-row.is-close > .ledger-what, .ledger-row.is-none > .ledger-what { grid-area: 1 / 1 / 3 / 3; }
   /* The summary keeps each bank, its balance and what it ends on; its page below has the rest. */
   .ledger-table { min-width: 0; }
