@@ -158,6 +158,9 @@ export default function AgendaView({
 
       <DayBar appts={active} typeById={typeById} day={day} tz={tz} />
 
+      {/* On a wide screen the day sits in two columns: appointments, and beside them what is due (day-cols). */}
+      <div className="day-cols">
+      <div className="day-side">
       {/* Tasks are plain rows: tap the circle to finish one, tap the row to open it. Overdue ones lead, in red. */}
       {allTasks.length > 0 && (
         <section className="day-tasks">
@@ -204,6 +207,7 @@ export default function AgendaView({
         </section>
       )}
 
+      </div>
       <section className="agenda-list">
         <div className="page-head line-head"><h2>Appointments</h2><span className="bank-dots" aria-hidden>{items.map((a) => <i key={a.id} className={a.status === "cancelled" ? "is-skipped" : `act-${typeById.get(a.activity_type_id ?? "")?.color ?? "slate"}`} />)}</span></div>
         {items.length === 0 && <p className="empty">Nothing booked.</p>}
@@ -215,6 +219,7 @@ export default function AgendaView({
           </button>
         )}
       </section>
+      </div>
       {slot && <SlotMenu slot={slot} onClose={closeSlot} onAppointment={() => { setSlot(null); onCreate(slot.iso, slot.start, slot.end); }} onTask={() => { setSlot(null); onCreateTask(slot.iso, slot.start); }} />}
     </div>
   );

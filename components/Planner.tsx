@@ -372,10 +372,16 @@ export default function Planner() {
             </div>
           )}
           {view === "agenda" && (
+            <div className="week-layout is-day">
+            <WeekSidebar dayView ctx={viewCtx} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} />
             <AgendaView ctx={viewCtx} bills={bills} onPayBill={!circle || canAdd(circle, ctx.userId) ? payBill : undefined} onOpenBills={() => switchMode("money")} mayFinish={mayFinish} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
+            </div>
           )}
           {view === "hours" && (
+            <div className="week-layout is-day">
+            <WeekSidebar dayView ctx={viewCtx} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} />
             <HoursView ctx={viewCtx} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
+            </div>
           )}
           {view === "tasks" && <TasksView ctx={{ ...ctx, tasks: myTasks }} onOpen={(id) => setPanel({ kind: "edit-task", id })} onNew={() => setPanel({ kind: "new-task" })} />}
           {view === "types" && <ActivityTypesView ctx={ctx} />}

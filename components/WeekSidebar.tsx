@@ -7,8 +7,9 @@ import DayBar from "./DayBar";
 import { MonthGrid } from "./DayPicker";
 
 export default function WeekSidebar({
-  ctx, day, setDay, onOpen, onOpenTask,
+  ctx, day, setDay, onOpen, onOpenTask, dayView,
 }: {
+  dayView?: boolean; // beside Day or Hours: the day is already on the page, so only the calendar and activities show
   ctx: PlannerCtx;
   day: string;
   setDay: (d: string) => void;
@@ -37,10 +38,10 @@ export default function WeekSidebar({
             <button className="icon-btn" aria-label="Next month" onClick={() => setDay(d.plus({ months: 1 }).toISODate()!)}>›</button>
           </div>
         </div>
-        <MonthGrid month={d} tz={tz} mark={(x) => (x >= ws && x < we ? "is-week" : "")} onPick={setDay} />
+        <MonthGrid month={d} tz={tz} mark={(x) => ((dayView ? +x === +d.startOf("day") : x >= ws && x < we) ? "is-week" : "")} onPick={setDay} />
       </section>
 
-      <section className="card">
+      {!dayView && <section className="card">
         <div className="side-head">
           <h2>{relativeDayLabel(day, tz)}</h2>
           <span className="muted">{d.toFormat("ccc, d LLL")}</span>
@@ -55,9 +56,9 @@ export default function WeekSidebar({
             <span className="grow side-what">{a.title}</span>
           </button>
         ))}
-      </section>
+      </section>}
 
-      {dayTasks.length > 0 && (
+      {!dayView && dayTasks.length > 0 && (
         <section className="card">
           <div className="side-head"><h2>Tasks</h2><span className="bank-dots" role="img" aria-label={`${dayTasks.length} to do`}>{dayTasks.map((t) => <i key={t.id} className={isTaskOverdue(t, tz) ? "is-late" : ""} />)}</span></div>
           <div className="task-list-inline">

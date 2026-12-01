@@ -407,6 +407,19 @@ button.avatar:hover { background: var(--accent-hover); }
 
 /* ---------- Agenda ---------- */
 .agenda { max-width: 680px; margin: 0 auto; }
+/* Day and Hours sit beside the sidebar like Week, across the full width. The sidebar's month marks the day. */
+.week-layout > .agenda { flex: 1; min-width: 0; max-width: none; margin: 0; }
+.day-cols { display: flex; flex-direction: column; }
+@media (min-width: 1024px) {
+  /* The day in two columns: appointments and free time, and beside them what falls due (tasks, money). */
+  .week-layout > .agenda .day-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 24px; align-items: start; }
+  .week-layout > .agenda .day-cols:not(:has(.day-side > *)) { grid-template-columns: minmax(0, 1fr); }
+  .day-cols > .day-side:empty { display: none; } /* nothing due: the appointments take the whole width */
+  .day-cols > .agenda-list { grid-column: 1; grid-row: 1; }
+  .day-cols > .day-side { grid-column: 2; grid-row: 1; }
+}
+/* With the sidebar's month in view, the strip of this week's days would only repeat it. */
+@media (min-width: 1200px) { .week-layout.is-day .daystrip { display: none; } }
 .daystrip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 16px; }
 .daystrip-day { border: 0; background: var(--surface); border-radius: 18px; padding: 10px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
 .daystrip-day .dow { font-size: 11px; color: var(--muted); text-transform: uppercase; }
