@@ -32,24 +32,24 @@
 /* Theme follows the system unless Settings stores a choice in data-theme. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
-/* Grey sits between the two: slate surfaces lifted well clear of Dark's near-black, near-white ink on them. It takes
-   Dark's status colours (light-dark picks those under color-scheme: dark), which read on slate. */
+/* Grey sits between the two: Chrome's dark greys, neutral rather than blue, with soft white ink. Cards stand a step
+   above the page. It takes Dark's status colours (light-dark picks those under color-scheme: dark), which read on it. */
 :root[data-theme="grey"] {
   color-scheme: dark;
-  --bg: #34373e;
-  --surface: #42464f;
-  --surface-2: #4c515b;
-  --ink: #f4f4f6;
-  --ink-2: #d4d7de;
-  --muted: #b0b5bf;
-  --line: #535865;
-  --line-2: #6b717d;
-  --accent-soft: #474269;
-  --danger-soft: #553640;
-  --danger-line: #7a4352;
-  --warn-soft: #52492f;
-  --ok-soft: #335142;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 8px 28px rgba(0, 0, 0, 0.22);
+  --bg: #202124;
+  --surface: #292a2d;
+  --surface-2: #35363a;
+  --ink: #e8eaed;
+  --ink-2: #bdc1c6;
+  --muted: #9aa0a6;
+  --line: #3c4043;
+  --line-2: #5f6368;
+  --accent-soft: #2f2b45;
+  --danger-soft: #3c2328;
+  --danger-line: #6b3441;
+  --warn-soft: #3a3222;
+  --ok-soft: #22382b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
 /* Activity palette: solid fill, mid-tone edge for swatches, dark ink. Same in both themes. */
@@ -254,7 +254,7 @@ button.avatar:hover { background: var(--accent-hover); }
     radial-gradient(circle at 80% 62%, #fff 0 .8px, transparent 1.4px), linear-gradient(#0a0c1e, #1c1838);
 }
 /* Grey: an overcast sky, the sun a soft glow through it. */
-.sky-grey { background: radial-gradient(circle at 70% 40%, rgb(255 236 200 / .75) 0 4px, rgb(255 236 200 / .18) 9px, transparent 14px), linear-gradient(#5d626d, #8b909a); }
+.sky-grey { background: radial-gradient(circle at 70% 40%, rgb(255 236 200 / .7) 0 4px, rgb(255 236 200 / .15) 9px, transparent 14px), linear-gradient(#202124, #3c4043); }
 .sky-system {
   background: radial-gradient(circle at 26% 44%, #ffb347 0 4.5px, transparent 5.5px), radial-gradient(circle at 76% 44%, #e9e6dc 0 4px, transparent 5px),
     linear-gradient(115deg, #dce5fb 0 50%, #12122a 50%);
