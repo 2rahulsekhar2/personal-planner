@@ -1416,14 +1416,16 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 
 /* Who it is for: a ring of shares with the month's spending in the middle, and each person beside it. */
 .ins-split { display: flex; align-items: center; gap: 18px; }
-.ins-ring { position: relative; width: 132px; flex-shrink: 0; }
+/* The figure in the middle is sized by the ring (cqw: a hundredth of its width), so a lakh-sized amount stays inside. */
+.ins-ring { position: relative; width: 132px; flex-shrink: 0; container-type: inline-size; }
 .ins-ring svg { display: block; width: 100%; }
 .ins-ring circle { fill: none; stroke-width: 5; stroke: var(--a-bg); }
 .ins-ring circle.ins-ring-track { stroke: var(--surface-2); }
 .ins-ring circle.is-none { stroke: var(--line-2); }
 .ins-ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
-.ins-ring-mid strong { font-size: 17px; letter-spacing: -.01em; }
-.ins-ring-mid span { font-size: 12px; color: var(--muted); }
+.ins-ring-mid { padding: 0 22%; text-align: center; }
+.ins-ring-mid strong { max-width: 100%; font-size: 11.5cqw; letter-spacing: -.02em; white-space: nowrap; }
+.ins-ring-mid span { font-size: 9cqw; color: var(--muted); }
 .ins-legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .ins-legend li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; column-gap: 8px; }
 .ins-face { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--a-bg); color: var(--a-ink); font-size: 12px; font-weight: 700; }
