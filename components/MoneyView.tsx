@@ -609,8 +609,8 @@ type BankDraft = { id?: string; name: string; balance: string; only?: "balance" 
 const PENCIL = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>;
 
 /**
- * A bank's own form, opened where it is needed: the balance alone (pressing the figure), or name and balance
- * (adding a bank, or the pencil by its name, where it can also be archived). A new balance carries today's date.
+ * A bank's own form, opened in the summary under its row: the balance alone (pressing the figure), or name and
+ * balance (adding a bank, or the pencil at the row's end, where it can also be archived). A new balance carries today's date.
  */
 function BankForm({ ctx, view, scope, draft, setDraft, onClose }: { ctx: PlannerCtx; view: MoneyCtx; scope: Circle | null; draft: BankDraft; setDraft: (d: BankDraft) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -705,20 +705,36 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
           </div>
           {adding && form(draft)}
           <table className="ledger-table">
-            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th></tr></thead>
+            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th><th scope="col" className="bank-act"><span className="sr-only">Change</span></th></tr></thead>
             <tbody>
-              {banks.map(({ b, pos, balance, tone }) => (
-                <tr key={b.id} className={pos.after < 0 ? "is-short" : ""}>
-                  <th scope="row"><button className="ledger-jump" onClick={() => jump(b.id)}><span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>{b.name}</button></th>
-                  <td>{signed(balance)}</td>
-                  <td className="is-in">{pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "–"}</td>
-                  <td className="is-out">{pos.expenseDue ? `− ${inr(pos.expenseDue)}` : "–"}</td>
-                  <td className="is-left">{signed(pos.after)}</td>
-                </tr>
-              ))}
+              {/* Each bank is kept here: press its balance to update it to today's, the pencil to rename or archive it. */}
+              {banks.map(({ b, pos, balance, tone }) => {
+                const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
+                const editing = draft?.id === b.id;
+                return (
+                  <Fragment key={b.id}>
+                    <tr className={`${pos.after < 0 ? "is-short" : ""} ${editing ? "is-editing" : ""}`}>
+                      <th scope="row"><button className="ledger-jump" onClick={() => jump(b.id)}><span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span><span className="ledger-jump-name">{b.name}</span></button></th>
+                      <td>
+                        {mine(b)
+                          ? <button className={`bank-bal-edit ${asOf ? "" : "is-unset"} ${balance < 0 ? "is-neg" : ""}`} aria-expanded={editing && !!draft.only} aria-label={asOf ? `${b.name} balance ${signed(balance)}, as of ${asOf}. Update it` : `Enter ${b.name} balance`} onClick={() => setDraft(editing && draft.only ? null : { id: b.id, name: b.name, balance: asOf ? String(Number(b.balance)) : "", only: "balance" })}>
+                              <span className="bank-bal-figure">{asOf ? signed(balance) : "Enter balance"}{PENCIL}</span>
+                              {asOf && <small>{asOf}</small>}
+                            </button>
+                          : <span className="bank-bal-figure">{signed(balance)}{asOf && <small>{asOf}</small>}</span>}
+                      </td>
+                      <td className="is-in">{pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "–"}</td>
+                      <td className="is-out">{pos.expenseDue ? `− ${inr(pos.expenseDue)}` : "–"}</td>
+                      <td className="is-left">{signed(pos.after)}</td>
+                      <td className="bank-act">{mine(b) && <button className="icon-btn bank-edit" aria-label={`Rename or archive ${b.name}`} title="Rename or archive" aria-expanded={editing && !draft.only} onClick={() => setDraft(editing && !draft.only ? null : { id: b.id, name: b.name, balance: String(Number(b.balance)) })}>{PENCIL}</button>}</td>
+                    </tr>
+                    {editing && <tr className="bank-form-row"><td colSpan={6}>{form(draft)}</td></tr>}
+                  </Fragment>
+                );
+              })}
             </tbody>
             {banks.length > 1 && (
-              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td></tr></tfoot>
+              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td><td className="bank-act" /></tr></tfoot>
             )}
           </table>
           {archived.length > 0 && (
@@ -740,19 +756,14 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
             <div className="bank-head">
               <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
               <h2>{b.name}</h2>
-              {mine(b) && <button className="icon-btn bank-edit" aria-label={`Edit ${b.name}`} title="Rename or archive" aria-expanded={draft?.id === b.id && !draft.only} onClick={() => setDraft(draft?.id === b.id && !draft.only ? null : { id: b.id, name: b.name, balance: String(Number(b.balance)) })}>{PENCIL}</button>}
             </div>
-            {draft?.id === b.id && !draft.only && form(draft)}
             <ol className="ledger" aria-label={`${b.name} this month`}>
-              {/* The month starts from what the bank holds. Pressing the figure updates it to today's. */}
-              <li className={`ledger-row is-open ${asOf ? "" : "is-unset"}`}>
+              {/* The month starts from what the bank holds; it is updated in the summary above. */}
+              <li className="ledger-row is-open">
                 <span className="ledger-what">{asOf ? `Balance on ${asOf}` : "No balance entered yet"}{who(b) ? <span className="muted">, by {who(b)}</span> : null}</span>
                 <span className="ledger-amt" />
-                {mine(b)
-                  ? <button className={`ledger-bal bank-bal-edit ${balance < 0 ? "is-neg" : ""}`} aria-expanded={draft?.id === b.id && !!draft.only} aria-label={asOf ? `${b.name} balance ${signed(balance)}. Update it` : `Enter ${b.name} balance`} onClick={() => setDraft(draft?.id === b.id && draft.only ? null : { id: b.id, name: b.name, balance: asOf ? String(Number(b.balance)) : "", only: "balance" })}>{asOf ? signed(balance) : "Enter balance"}{PENCIL}</button>
-                  : <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>}
+                <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
               </li>
-              {draft?.id === b.id && draft.only && <li className="ledger-form">{form(draft)}</li>}
               {rows.length === 0 && <li className="ledger-row is-none"><span className="ledger-what muted">Nothing comes in or goes out this month.</span></li>}
               {(["income", "expense"] as const).map((kind) => {
                 const part = rows.filter((r) => r.line.item.kind === kind);
