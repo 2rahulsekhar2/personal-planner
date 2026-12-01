@@ -893,6 +893,8 @@ p.outcome-reason { display: block; }
    solid once paid or received, faint while still to come. The names stay put while the months scroll under them. */
 /* Every Money tab takes the same width as the year, panel or not, so the bar above never moves between tabs. */
 .page.is-wide { max-width: 1360px; }
+/* The Banks view, drawn at its zoom: the same 16px between its cards as the page has. */
+.banks-zoom { display: flex; flex-direction: column; gap: 16px; }
 /* On a wide screen with no panel open, the other tabs also lay their content out side by side, each in its own way.
    Below that the wrappers drop out and each is one column. (Not a container query: the content area
    holds menus placed with position: fixed, which containment would pin to it.) */
