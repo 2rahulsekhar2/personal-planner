@@ -867,14 +867,26 @@ p.outcome-reason { display: block; }
 /* ---------- Money ---------- */
 /* Amounts line up in columns: same-width digits everywhere a figure is shown. */
 .money-amt { font-variant-numeric: tabular-nums; }
-.money-tabs { align-self: flex-start; }
-/* Each tab keeps the width of its bold label, so picking one never shifts the others. */
-.money-tabs button { display: inline-grid; place-items: center; }
+/* As tall as the arrow buttons beside the month, so the toolbar reads as one line. */
+.money-tabs { align-self: flex-start; padding: 3px; gap: 2px; }
+/* Each tab keeps the width of its bold label, so picking one never shifts the others: the bold copy sits under the
+   label at no height. A column, not a grid, so that copy takes no share of the height and the label stays centred. */
+.money-tabs button {
+  position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 32px; padding: 0 14px; line-height: 1; transition: background .15s, color .15s;
+}
 .money-tabs button::after { content: attr(data-label); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; }
+.money-tabs button:not(.is-active):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+/* Month and Year are ways to look at the money; the rest are where it is kept. A hairline parts the two. */
+.money-tabs button:nth-child(3) { margin-left: 9px; }
+.money-tabs button:nth-child(3)::before { content: ""; position: absolute; left: -6px; top: 9px; bottom: 9px; width: 1px; background: var(--line-2); }
+@media (prefers-reduced-motion: reduce) { .money-tabs button { transition: none; } }
 /* Six tabs are wider than a phone. There they share the width, so the page itself never has to scroll sideways. */
 @media (max-width: 599px) {
   .money-tabs { align-self: stretch; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .money-tabs button { flex: 1 0 auto; padding: 0 4px; }
+  .money-tabs button { flex: 1 0 auto; padding: 0 6px; }
+  .money-tabs button:nth-child(3) { margin-left: 7px; }
+  .money-tabs button:nth-child(3)::before { left: -5px; }
 }
 .page h2 { font-size: 17px; }
 /* The year: a row an item, a column a month. A filled cell is a month the item falls due, in its type's colour:
