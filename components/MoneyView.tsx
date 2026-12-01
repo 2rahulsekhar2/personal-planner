@@ -10,12 +10,12 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankPosition, byPerson, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankPosition, byPerson, parseAmount, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
 type Tab = "month" | "year" | "items" | "banks" | "insights" | "setup";
-const TABS: { value: Tab; label: string }[] = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "items", label: "Items" }, { value: "banks", label: "Banks" }, { value: "insights", label: "Insights" }, { value: "setup", label: "Setup" }];
+const TABS: { value: Tab; label: string }[] = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "banks", label: "Banks" }, { value: "items", label: "Items" }, { value: "insights", label: "Insights" }, { value: "setup", label: "Setup" }];
 // `again`: a rejected request, opened to be changed and sent once more.
 // `date`: the first date a new item starts with. `ym`: the month of the line, when it is not the month on show.
 type PanelState = { kind: "item"; id?: string; as?: MoneyKind; again?: Proposal; date?: string } | { kind: "line"; id: string; ym?: string } | null;
@@ -457,6 +457,32 @@ const NAME_W = [96, 480];
 /** The five sizes the year table can be drawn at, smallest first; the middle one is the usual size. */
 const YEAR_ZOOM = [0.8, 0.9, 1, 1.1, 1.2];
 
+/** How big a view is drawn: a step of YEAR_ZOOM, the middle being the usual size. Kept per device, per view. */
+function useZoom(key: string) {
+  const [at, setAt] = useState(2);
+  useEffect(() => { try { const n = Number(localStorage.getItem(key)); if (n >= 0 && n < YEAR_ZOOM.length) setAt(n); } catch {} }, [key]);
+  const by = (d: number) => setAt((n) => {
+    const z = Math.min(YEAR_ZOOM.length - 1, Math.max(0, n + d));
+    try { localStorage.setItem(key, String(z)); } catch {}
+    return z;
+  });
+  return { at, by, zoom: YEAR_ZOOM[at] };
+}
+
+/** Zoom out and in, for a view drawn at useZoom's size. */
+function ZoomButtons({ z, what }: { z: ReturnType<typeof useZoom>; what: string }) {
+  return (
+    <div className="toolbar-group yr-zoom" role="group" aria-label={`${what} size, ${Math.round(z.zoom * 100)}%`}>
+      <button className="btn" disabled={z.at === 0} onClick={() => z.by(-1)} aria-label="Zoom out" title="Zoom out">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6" /></svg>
+      </button>
+      <button className="btn" disabled={z.at === YEAR_ZOOM.length - 1} onClick={() => z.by(1)} aria-label="Zoom in" title="Zoom in">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6M10.5 7.5v6" /></svg>
+      </button>
+    </div>
+  );
+}
+
 function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder, onTypeOrder, zoom = 1, who }: {
   view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
@@ -600,80 +626,245 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
 }
 
 /**
- * The month for each bank, drawn. On top, a jar a bank: how full it is against the fullest, with the unpaid bills
- * hatched off the top. Pressing a jar shows that bank alone. Each bank then has a small bridge from what it holds
- * now, up by what is still to come, down by the bills, to what is left; its bills are a row of dots that opens.
+ * The month for each bank, written out like a passbook. On top, one row a bank: what it holds now, what comes in and
+ * goes out this month, and what that leaves. Then a page a bank: the balance entered, each of its items in date order
+ * with what the bank holds after it, and the gap at the end. Paid items stay listed, struck through: they are in the
+ * balance already. A balance that dips below zero part-way through shows in red on the row where it happens.
  */
-function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view: MoneyCtx; lines: Line[]; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void; onSetup: () => void }) {
-  const [pick, setPick] = useState<string | null>(null);
-  const [open, setOpen] = useState<string[]>([]); // banks whose bills are listed
-  const banks = view.banks.filter((b) => !b.archived_at).map((b) => {
-    const pos = bankPosition(b, lines);
-    const balance = Number(b.balance);
-    return { b, pos, balance, tone: TONES[view.banks.indexOf(b) % TONES.length], short: pos.after < 0, holds: Math.max(balance, 0) + pos.incomeDue, out: lines.filter((l) => l.item.bank_id === b.id && l.item.kind === "expense") };
-  });
-  const fullest = Math.max(...banks.map((x) => x.holds), 1);
-  const left = banks.reduce((n, x) => n + x.pos.after, 0);
+const PENCIL = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>;
+
+/** A word or figure that turns into a field where it stands, cursor in it: Enter or clicking away saves, Escape puts it back. */
+function InlineField({ value, label, numeric, placeholder, onSave, onCancel }: { value: string; label: string; numeric?: boolean; placeholder?: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(value);
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save && v.trim() && v.trim() !== value) onSave(v);
+    else onCancel();
+  };
+  return (
+    <input
+      className={`inline-field ${numeric ? "is-num" : ""}`} value={v} aria-label={label} placeholder={placeholder} autoFocus size={Math.max(numeric ? 7 : 8, v.length + 1)}
+      inputMode={numeric ? "decimal" : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => finish(true)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); finish(e.key === "Enter"); } }}
+    />
+  );
+}
+
+/** A new bank, typed into the summary where it will sit: its name, what it holds today, then Enter. */
+function NewBank({ onAdd, onCancel }: { onAdd: (name: string, balance: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [balance, setBalance] = useState("");
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") { e.preventDefault(); onAdd(name, balance); }
+    if (e.key === "Escape") { e.preventDefault(); onCancel(); }
+  };
+  return (
+    <span className="bank-new">
+      <input className="inline-field" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} placeholder="Bank name" aria-label="New bank's name" autoFocus size={14} />
+      <input className="inline-field is-num" value={balance} onChange={(e) => setBalance(e.target.value)} onKeyDown={keys} placeholder="Balance today" aria-label="New bank's balance today" inputMode="decimal" size={12} />
+      <button className="icon-btn bank-ok" aria-label="Add bank" title="Add (Enter)" onClick={() => onAdd(name, balance)}>✓</button>
+      <button className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={onCancel}>✕</button>
+    </span>
+  );
+}
+
+function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ctx: PlannerCtx; scope: Circle | null; view: MoneyCtx; lines: Line[]; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void }) {
+  type Bank = MoneyCtx["banks"][number];
+  const [edit, setEdit] = useState<{ id: string; field: "name" | "balance" } | null>(null);
+  const [adding, setAdding] = useState(false);
+  // A shared bank is changed only by the person who added it.
+  const mine = (b: Bank) => canEdit && (!b.user_id || b.user_id === ctx.userId);
+  const archived = view.banks.filter((b) => b.archived_at);
+  const write = async (q: PromiseLike<{ error: { message: string } | null }>, done: string) => {
+    const { error } = await q;
+    if (error) return ctx.toast("error", `Couldn’t save: ${error.message}`);
+    await view.reload();
+    ctx.toast("ok", done);
+  };
+  const BAD_AMOUNT = "Enter the balance as a number, like 25,000.";
+  // A new balance carries today's date: it is what the bank held on the day it was typed.
+  const save = (b: Bank, field: "name" | "balance", text: string) => {
+    setEdit(null);
+    if (field === "name") return write(ctx.supabase.from("money_banks").update({ name: text.trim() }).eq("id", b.id), `Renamed to ${text.trim()}`);
+    const n = parseAmount(text);
+    if (n === null) return ctx.toast("error", BAD_AMOUNT);
+    return write(ctx.supabase.from("money_banks").update({ balance: n, balance_at: todayISO(ctx.tz) }).eq("id", b.id), `${b.name} balance updated`);
+  };
+  const add = (name: string, text: string) => {
+    const n = text.trim() ? parseAmount(text) : 0;
+    if (!name.trim()) return ctx.toast("error", "Give the bank a name.");
+    if (n === null) return ctx.toast("error", BAD_AMOUNT);
+    setAdding(false);
+    const row = { name: name.trim(), balance: n, ...(text.trim() ? { balance_at: todayISO(ctx.tz) } : {}) };
+    return write(ctx.supabase.from("money_banks").insert(scope ? { ...row, circle_id: scope.id } : row), `${row.name} added`);
+  };
+  const archive = (b: Bank) => { setEdit(null); return write(ctx.supabase.from("money_banks").update({ archived_at: new Date().toISOString() }).eq("id", b.id), `${b.name} archived`); };
+  const restore = (b: Bank) => write(ctx.supabase.from("money_banks").update({ archived_at: null }).eq("id", b.id), `${b.name} restored`);
+  const newBank = <NewBank onAdd={add} onCancel={() => setAdding(false)} />;
+  const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
+    b, m: bankMonth(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
+  }));
+  const sum = (f: (x: (typeof banks)[number]) => number) => banks.reduce((n, x) => n + f(x), 0);
+  const budget = sum((x) => x.m.budget);
+  const actual = sum((x) => x.m.actual);
   const stray = lines.filter((l) => !l.item.bank_id);
-  if (!banks.length && !stray.length) return <p className="empty card">No banks yet. {canEdit && <button className="link" onClick={onSetup}>Add one in Setup</button>}</p>;
-  const shown = banks.filter((x) => !pick || x.b.id === pick);
+  if (!banks.length) return (
+    <>
+      <section className="card bank-empty">
+        <h2>Your banks</h2>
+        <p className="muted">Add each bank with what it holds today. Its page then shows the month: what comes in, what goes out, and what is left.</p>
+        {!canEdit ? <p className="muted">None yet.</p> : adding ? newBank : <div><button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>+ Add bank</button></div>}
+      </section>
+      {stray.length > 0 && (
+        <section className="card bank">
+          <div className="bank-head"><span className="kit-mono is-none" aria-hidden>?</span><h2>No bank chosen</h2></div>
+          <Lines flat lines={stray} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />
+        </section>
+      )}
+    </>
+  );
+  const signed = (n: number) => `${n < 0 ? "− " : ""}${inr(Math.abs(n))}`;
+  const jump = (id: string) => document.getElementById(`bank-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <>
       {banks.length > 0 && (
-        <section className={`card jars-card ${left < 0 ? "is-short" : ""}`}>
-          <p className="sum-left"><strong>{left < 0 ? "− " : ""}{inr(Math.abs(left))}</strong> {left < 0 ? "short" : "left"}</p>
-          <div className="jars" role="group" aria-label="Banks">
-            {banks.map(({ b, pos, tone, short, holds }) => (
-              <button key={b.id} className={`jar-pick act-${tone} ${pick === b.id ? "is-picked" : ""} ${pick && pick !== b.id ? "is-dim" : ""} ${short ? "is-short" : ""}`} aria-pressed={pick === b.id} aria-label={`${b.name}: ${short ? `short by ${inr(-pos.after)}` : `${inr(pos.after)} left`} after ${inr(pos.expenseDue)} of bills`} onClick={() => setPick(pick === b.id ? null : b.id)}>
-                {/* The jar's contents are what the bank holds and expects; the hatched top is what the bills take. */}
-                <span className="jar" aria-hidden>
-                  <span className="jar-out" style={{ height: `${(Math.min(pos.expenseDue, holds) / fullest) * 100}%` }} />
-                  <span className="jar-keep" style={{ height: `${(Math.max(pos.after, 0) / fullest) * 100}%` }} />
-                </span>
-                <span className="jar-name" aria-hidden>{b.name}</span>
-                <strong aria-hidden>{short ? "− " : ""}{inr(Math.abs(pos.after))}</strong>
-              </button>
-            ))}
+        <section className="card ledger-sum">
+          <div className="ledger-sum-head">
+            {/* The month two ways: as planned, and as it stands with what has been ticked off. */}
+            <div className="bank-two">
+              <p className={`bank-fig ${budget < 0 ? "is-neg" : ""}`}><span>Budget</span><strong>{signed(budget)}</strong><small>balance + all income − all expenses</small></p>
+              <p className={`bank-fig ${actual < 0 ? "is-neg" : ""}`}><span>Actual</span><strong>{signed(actual)}</strong><small>balance + income received − expenses not yet paid</small></p>
+            </div>
+            {canEdit && !adding && <button className="btn btn-sm" onClick={() => { setEdit(null); setAdding(true); }}>+ Add bank</button>}
           </div>
+          <table className="ledger-table">
+            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Budget</th><th scope="col">Actual</th></tr></thead>
+            <tbody>
+              {/* Each bank is kept here, in place: the pencil by its name or its balance turns that into a field. */}
+              {banks.map(({ b, m, balance, tone }) => {
+                const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
+                const at = edit?.id === b.id ? edit.field : null;
+                const mono = <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>;
+                return (
+                  <tr key={b.id}>
+                    <th scope="row">
+                      {at === "name"
+                        ? <span className="bank-name-edit">{mono}<InlineField value={b.name} label={`${b.name}'s new name`} onSave={(t) => save(b, "name", t)} onCancel={() => setEdit(null)} />
+                            {/* Pressed before the field loses focus, so the rename is not saved first. */}
+                            <button className="link bank-archive" onMouseDown={(e) => e.preventDefault()} onClick={() => archive(b)}>Archive</button></span>
+                        : <span className="bank-name-edit">
+                            <button className="ledger-jump" onClick={() => jump(b.id)}>{mono}<span className="ledger-jump-name">{b.name}</span></button>
+                            {mine(b) && <button className="icon-btn bank-pencil" aria-label={`Rename ${b.name}`} title="Rename" onClick={() => { setAdding(false); setEdit({ id: b.id, field: "name" }); }}>{PENCIL}</button>}
+                          </span>}
+                    </th>
+                    <td>
+                      {at === "balance"
+                        ? <span className="bank-bal-figure"><InlineField numeric value={asOf ? String(balance) : ""} placeholder="₹" label={`${b.name} balance today`} onSave={(t) => save(b, "balance", t)} onCancel={() => setEdit(null)} /><small>today</small></span>
+                        : mine(b)
+                          ? <button className={`bank-bal-edit ${asOf ? "" : "is-unset"} ${balance < 0 ? "is-neg" : ""}`} aria-label={asOf ? `${b.name} balance ${signed(balance)}, as of ${asOf}. Change it` : `Enter ${b.name} balance`} onClick={() => { setAdding(false); setEdit({ id: b.id, field: "balance" }); }}>
+                              <span className="bank-bal-figure"><span className="bank-bal-line">{asOf ? signed(balance) : "Enter balance"}{PENCIL}</span>{asOf && <small>{asOf}</small>}</span>
+                            </button>
+                          : <span className="bank-bal-figure">{signed(balance)}{asOf && <small>{asOf}</small>}</span>}
+                    </td>
+                    <td className="is-in">{m.income ? `+ ${inr(m.income)}` : "–"}</td>
+                    <td className="is-out">{m.expense ? `− ${inr(m.expense)}` : "–"}</td>
+                    <td className={`is-budget ${m.budget < 0 ? "is-neg" : ""}`}>{signed(m.budget)}</td>
+                    <td className={`is-left ${m.actual < 0 ? "is-neg" : ""}`}>{signed(m.actual)}</td>
+                  </tr>
+                );
+              })}
+              {adding && <tr className="bank-new-row"><td colSpan={6}>{newBank}</td></tr>}
+            </tbody>
+            {banks.length > 1 && (
+              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.m.income))}</td><td className="is-out">− {inr(sum((x) => x.m.expense))}</td><td className={`is-budget ${budget < 0 ? "is-neg" : ""}`}>{signed(budget)}</td><td className={`is-left ${actual < 0 ? "is-neg" : ""}`}>{signed(actual)}</td></tr></tfoot>
+            )}
+          </table>
+          {archived.length > 0 && (
+            <p className="bank-archived">
+              <span className="muted">Archived:</span>
+              {archived.map((b) => mine(b)
+                ? <button key={b.id} className="chip" onClick={() => restore(b)} title={`Bring ${b.name} back`}>{b.name} <span aria-hidden>↺</span><span className="sr-only">, restore</span></button>
+                : <span key={b.id} className="chip">{b.name}</span>)}
+            </p>
+          )}
         </section>
       )}
       <div className="bank-grid">
-      {shown.map(({ b, pos, balance, tone, short, out }) => {
-        const top = Math.max(balance + pos.incomeDue, pos.expenseDue, 1);
-        const h = (n: number) => `${Math.max(0, (n / top) * 100)}%`;
-        const listed = open.includes(b.id);
-        const paid = out.filter((l) => l.paid).length;
-        const note = `${b.balance_at ? `Balance as of ${DateTime.fromISO(b.balance_at).toFormat("d LLL")}` : "No balance yet"}${who(b) ? `, by ${who(b)}` : ""}`;
+      {banks.map(({ b, m, balance, rows, tone }) => {
+        const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
         return (
-          <section key={b.id} className={`card bank act-${tone} ${short ? "is-short" : ""}`}>
+          <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone}`}>
             <div className="bank-head">
               <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
               <h2>{b.name}</h2>
-              <span className="bank-date" title={note} aria-label={note}>{b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : "—"}</span>
             </div>
-            {/* A bridge across the month: now, up by what is to come, down by the bills, and what that leaves. */}
-            <ol className="bridge" aria-label={`${inr(balance)} now, ${inr(pos.incomeDue)} still to come, ${inr(pos.expenseDue)} still to pay, ${short ? `short by ${inr(-pos.after)}` : `${inr(pos.after)} left`}`}>
-              <li className="is-now"><span className="bridge-col"><i style={{ height: h(balance) }} /></span><span className="bridge-mark" aria-hidden>●</span><strong>{inr(balance)}</strong></li>
-              {pos.incomeDue > 0 && <li className="is-in"><span className="bridge-col"><i style={{ height: h(pos.incomeDue), bottom: h(Math.max(balance, 0)) }} /></span><span className="bridge-mark" aria-hidden>↓</span><strong>{inr(pos.incomeDue)}</strong></li>}
-              {pos.expenseDue > 0 && <li className="is-out"><span className="bridge-col"><i style={{ height: h(Math.min(pos.expenseDue, top)), bottom: h(Math.max(pos.after, 0)) }} /></span><span className="bridge-mark" aria-hidden>↑</span><strong>{inr(pos.expenseDue)}</strong></li>}
-              <li className="is-left"><span className="bridge-col"><i style={{ height: short ? "3px" : h(pos.after) }} /></span><span className="bridge-mark" aria-hidden>=</span><strong>{short ? "− " : ""}{inr(Math.abs(pos.after))}</strong></li>
+            <ol className="ledger" aria-label={`${b.name} this month`}>
+              {/* Two columns: Budget, the plan, in grey; Actual, what counts with what is ticked, in ink. */}
+              <li className="ledger-row ledger-cols" aria-hidden><span className="ledger-what" /><span className="ledger-amt">Budget</span><span className="ledger-bal">Actual</span></li>
+              {/* The month starts from what the bank holds, in both; it is updated in the summary above. */}
+              <li className="ledger-row is-open">
+                <span className="ledger-what">{asOf ? `Balance on ${asOf}` : "No balance entered yet"}{who(b) ? <span className="muted">, by {who(b)}</span> : null}</span>
+                <span className={`ledger-amt ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
+                <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
+              </li>
+              {rows.length === 0 && <li className="ledger-row is-none"><span className="ledger-what muted">Nothing comes in or goes out this month.</span></li>}
+              {(["income", "expense"] as const).map((kind) => {
+                const part = rows.filter((r) => r.line.item.kind === kind);
+                if (!part.length) return null;
+                const verb = kind === "expense" ? "paid" : "received";
+                const total = part.reduce((n, r) => n + expected(r.line) * (r.line.skipped ? 0 : 1), 0);
+                const done = part.filter((r) => r.line.paid).length;
+                const sign = kind === "income" ? "+ " : "− ";
+                const now = kind === "income" ? m.received : m.unpaid; // what this side adds to Actual
+                return (
+                  <li key={kind} className={`ledger-part is-${kind}`}>
+                    {/* Each side under its own heading, with what it comes to and how much of it is settled. */}
+                    <div className="ledger-part-head">
+                      <span className="ledger-part-title"><h3>{kind === "income" ? "Coming in" : "Going out"}</h3>
+                      <span className="ledger-part-count">{done} of {part.length} {verb}</span></span>
+                      <span className="ledger-part-total is-budget">{sign}{inr(Math.round(total * 100) / 100)}</span>
+                      <span className="ledger-part-total">{now ? `${sign}${inr(now)}` : "–"}</span>
+                    </div>
+                    <ol className="ledger">
+                      {part.map(({ line: l, actual: after }) => {
+                        // Actual counts an income once it is received, and an expense until it is paid.
+                        const counts = !l.skipped && (kind === "income" ? l.paid : !l.paid);
+                        return (
+                          <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
+                            <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
+                              {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                            </button>
+                            <button className="ledger-what" onClick={() => onOpen(l)}>
+                              <span className="ledger-name">{l.item.name}</span>
+                              <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
+                            </button>
+                            <span className="ledger-amt" aria-label={`Budget ${sign}${inr(expected(l))}`}>{sign}{inr(expected(l))}</span>
+                            {/* Actual, with its running balance under it, small. */}
+                            <span className="ledger-bal">
+                              <span className={counts ? "" : "is-none"} aria-label={counts ? `Actual ${sign}${inr(expected(l))}` : "Not in actual"}>{counts ? `${sign}${inr(expected(l))}` : "–"}</span>
+                              <small className={`ledger-run ${after < 0 ? "is-neg" : ""}`} aria-label={`balance then ${signed(after)}`}>{signed(after)}</small>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </li>
+                );
+              })}
+              {/* The month's end, in both columns: balance + in − out. */}
+              <li className="ledger-row is-close">
+                <span className="ledger-what">Month end<span className="ledger-when">Balance + in − out</span></span>
+                <span className={`ledger-amt ${m.budget < 0 ? "is-neg" : ""}`}>{signed(m.budget)}</span>
+                <span className={`ledger-bal ${m.actual < 0 ? "is-neg" : ""}`}>{signed(m.actual)}</span>
+              </li>
             </ol>
-            {out.length > 0 && (
-              <>
-                {/* A dot a bill, filled once it is paid. Pressing the row lists them. */}
-                <button className="bank-bills" aria-expanded={listed} aria-label={`${paid} of ${out.length} bills paid. ${listed ? "Hide" : "Show"} them`} onClick={() => setOpen(listed ? open.filter((x) => x !== b.id) : [...open, b.id])}>
-                  <span className="bank-dots" aria-hidden>{out.map((l) => <i key={l.item.id} className={l.paid ? "is-paid" : l.skipped ? "is-skipped" : ""} />)}</span>
-                  <span className="bank-count" aria-hidden>{paid}/{out.length}</span>
-                  <svg className="money-group-fold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9.500l6 6 6-6" /></svg>
-                </button>
-                {listed && <Lines flat lines={out} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />}
-              </>
-            )}
           </section>
         );
       })}
-      {!pick && stray.length > 0 && (
+      {stray.length > 0 && (
         <section className="card bank">
           <div className="bank-head"><span className="kit-mono is-none" aria-hidden>?</span><h2>No bank chosen</h2></div>
           <Lines flat lines={stray} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />
@@ -1006,14 +1197,9 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
   const ym = picked ?? nowYm;
   // The year starts at the current month until it is moved by hand.
   const [yearPick, setYearPick] = useState<string | null>(null);
-  // How big the year table is drawn: one of YEAR_ZOOM, the middle being the usual size. Kept per device.
-  const [zoomAt, setZoomAt] = useState(2);
-  useEffect(() => { try { const n = Number(localStorage.getItem("money-year-zoom")); if (n >= 0 && n < YEAR_ZOOM.length) setZoomAt(n); } catch {} }, []);
-  const zoomBy = (d: number) => setZoomAt((n) => {
-    const z = Math.min(YEAR_ZOOM.length - 1, Math.max(0, n + d));
-    try { localStorage.setItem("money-year-zoom", String(z)); } catch {}
-    return z;
-  });
+  // How big the year table and the bank pages are drawn, each kept per device.
+  const yearZoom = useZoom("money-year-zoom");
+  const banksZoom = useZoom("money-banks-zoom");
   const yearFrom = yearPick ?? nowYm;
 
   // Whose budget is showing: mine, or one circle's that has a family plan.
@@ -1198,6 +1384,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
         <MonthPicker month={ym} now={nowYm} onPick={(m) => setPicked(m === nowYm ? null : m)} className="heading-pick range-pick" label={`${monthLabel(ym)}, choose a month`}>{stamp(ym, true)}<span className="heading-caret" aria-hidden>▾</span></MonthPicker>
       </h1>
       {ym !== nowYm && <button className="btn btn-sm" onClick={() => setPicked(null)}><span className="yr-wide">This month</span><span className="yr-narrow">Now</span></button>}
+      {tab === "banks" && <ZoomButtons z={banksZoom} what="Banks" />}
     </>
   );
   const yearMid = (
@@ -1211,14 +1398,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
         <MonthPicker month={yearFrom} now={nowYm} onPick={(m) => setYearPick(m === nowYm ? null : m)} className="heading-pick range-pick" label={`${monthLabel(yearFrom)} to ${monthLabel(shiftMonth(yearFrom, 11))}, choose the first month`}>{stamp(yearFrom)}<span aria-hidden>–</span>{stamp(shiftMonth(yearFrom, 11))}<span className="heading-caret" aria-hidden>▾</span></MonthPicker>
       </h1>
       {yearFrom !== nowYm && <button className="btn btn-sm" onClick={() => setYearPick(null)}><span className="yr-wide">This month</span><span className="yr-narrow">Now</span></button>}
-      <div className="toolbar-group yr-zoom" role="group" aria-label={`Table size, ${Math.round(YEAR_ZOOM[zoomAt] * 100)}%`}>
-        <button className="btn" disabled={zoomAt === 0} onClick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6" /></svg>
-        </button>
-        <button className="btn" disabled={zoomAt === YEAR_ZOOM.length - 1} onClick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6M10.5 7.5v6" /></svg>
-        </button>
-      </div>
+      <ZoomButtons z={yearZoom} what="Table" />
     </>
   );
 
@@ -1307,7 +1487,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={YEAR_ZOOM[zoomAt]} who={ctx.userId} onTypeOrder={onTypeOrder}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
                   onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })} />
                 <p className="ins-key yr-key"><span><i className="is-paid" />done</span><span><i className="is-plan" />still to come</span><span><i className="is-spill" />overdue</span></p>
@@ -1317,9 +1497,9 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
             {tab === "items" && <Items view={view} today={todayISO(ctx.tz)} canEdit={canEdit} onOpen={(id) => setPanel({ kind: "item", id })} onNew={() => setPanel({ kind: "item" })} />}
 
             {tab === "banks" && (
-              <>
-                <Banks view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} onSetup={() => setTab("setup")} />
-              </>
+              <div className="banks-zoom" style={{ zoom: banksZoom.zoom }}>
+                <Banks ctx={ctx} scope={scope} view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} />
+              </div>
             )}
 
             {tab === "insights" && (

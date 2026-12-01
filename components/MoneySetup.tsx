@@ -4,7 +4,7 @@ import { DateTime } from "luxon";
 import type { PlannerCtx } from "./usePlanner";
 import type { MoneyCtx } from "./useMoney";
 import Select, { type Option } from "./Select";
-import { inr, parseAmount, RELATIONSHIPS } from "@/lib/money";
+import { parseAmount, RELATIONSHIPS } from "@/lib/money";
 import { todayISO } from "@/lib/time";
 import { seatsOf, type Circle } from "@/lib/circles";
 
@@ -21,14 +21,14 @@ const Icon = ({ d, size = 18 }: { d: string; size?: number }) => (
 const PLUS = "M12 5v14M5 12h14";
 
 /**
- * One of Money's lists (banks, family, types, yearly increases), drawn as a row of tokens rather than a table.
+ * One of Money's lists (family, types, yearly increases; banks live on the Banks tab), drawn as a row of tokens rather than a table.
  * Pressing a token opens it for editing, where it can also be archived; the dashed token adds a new one.
  * `scope`: the circle whose list this is, or null for a private one. `canEdit` false shows it read-only (a viewer).
  * `mayEdit` narrows editing to some rows (a bank: only the person who added it). `formAction` adds a button to the edit form.
  */
 function ListEditor({ ctx, money, scope, canEdit, title, aside, noun, table, rows, fields, look, token, label, mayEdit, formAction }: {
   ctx: PlannerCtx; money: MoneyCtx; scope: Circle | null; canEdit: boolean; title: string; aside?: React.ReactNode; noun: string; table: string; rows: Row[]; fields: Field[];
-  look: "tiles" | "faces" | "chips"; token: (row: Row) => React.ReactNode; label: (row: Row) => string;
+  look: "faces" | "chips"; token: (row: Row) => React.ReactNode; label: (row: Row) => string;
   mayEdit?: (row: Row) => boolean; formAction?: (row: Row, close: () => void) => React.ReactNode;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -51,8 +51,6 @@ function ListEditor({ ctx, money, scope, canEdit, title, aside, noun, table, row
       } else if (!text) return setError(`${f.label} is required.`);
       else row[f.key] = text;
     }
-    // A bank's balance carries the day it was typed in.
-    if (table === "money_banks") row.balance_at = todayISO(ctx.tz);
     setBusy(true);
     const { error } = draft.id ? await ctx.supabase.from(table).update(row).eq("id", draft.id) : await ctx.supabase.from(table).insert(scope ? { ...row, circle_id: scope.id } : row);
     setBusy(false);
@@ -291,17 +289,6 @@ export default function MoneySetup({ ctx, money, scope, canEdit, circles }: { ct
   return (
     <div className="kit-board">
       {!scope && <FamilyPlans ctx={ctx} money={money} circles={circles} />}
-      <ListEditor {...shared} title="Banks" noun="bank"
-        aside={money.banks.some((b) => !b.archived_at) && <span className="kit-total">Total <strong>{inr(money.banks.reduce((sum, b) => sum + (b.archived_at ? 0 : Number(b.balance)), 0))}</strong></span>} table="money_banks" rows={money.banks as unknown as Row[]} look="tiles"
-        fields={[{ key: "name", label: "Name", kind: "text", placeholder: "HDFC Bank" }, { key: "balance", label: "Current balance", kind: "amount", placeholder: "₹" }]}
-        label={(r) => `${r.name}, ${inr(Number(r.balance))}`} mayEdit={(r) => r.user_id === ctx.userId}
-        token={(r) => (
-          <>
-            <span className="kit-bank-top"><span className="kit-mono">{initial(r)}</span><span className="kit-name">{r.name}</span></span>
-            <span className="kit-balance">{inr(Number(r.balance))}</span>
-            <span className="kit-sub">{r.balance_at ? `as of ${DateTime.fromISO(String(r.balance_at)).toFormat("d LLL")}` : "balance not set"}</span>
-          </>
-        )} />
       <ListEditor {...shared} title="Family" noun="person" table="money_people" rows={money.people as unknown as Row[]} look="faces"
         fields={[{ key: "name", label: "Name", kind: "text", placeholder: "Anchal" }, { key: "relationship", label: "Relationship", kind: "relation" }]}
         label={(r) => `${r.name}, ${r.relationship}`}

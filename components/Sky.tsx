@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { moonPhase } from "@/lib/moon";
+import { applyTheme, skyDarkness } from "@/lib/theme";
 
-// The planner's backdrop: a sky that keeps the viewer's local time. The amber sun (the logo's dot) rises on
+// The planner's backdrop: a sky that keeps the viewer's local time, or the hour it is held at (Personalise.tsx). The amber sun (the logo's dot) rises on
 // the left at 6, peaks at noon and sets on the right at 18; then stars come out and the moon crosses, showing
-// tonight's real phase, over mountain ranges, with clouds, birds by day and shooting stars by night. Colours stay close to the theme background so text contrast is unaffected.
+// tonight's real phase, over mountain ranges, with clouds, birds by day and shooting stars by night. The sky's own hour, not the page's
+// theme, decides how dark it is: pale by day, deep by night, so turning the Personalisation ring changes both.
 // Purely decorative, so it is hidden from assistive tech. Without WebGL the plain background shows.
 
 const FPS = 10; // clouds and twinkle are slow; this is indistinguishable from 60 and far cheaper
@@ -17,7 +19,7 @@ uniform vec2 uRes;    // canvas size in pixels
 uniform float uTime;  // seconds, for cloud drift and twinkle
 uniform float uHour;  // local time of day, 0..24
 uniform float uPhase; // moon phase, 0 new .. 0.5 full .. 1 new
-uniform float uDark;  // 1 for the dark theme, 0 for light
+uniform float uDark;  // 1 for the night palette, 0 for the day one, blended through dawn and dusk (skyDarkness)
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 x){
@@ -192,20 +194,28 @@ export default function Sky() {
 
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let timer = 0;
+    let minute = -1;
 
     const draw = () => {
       // One canvas pixel per CSS pixel: the sky is soft, so extra density would only cost battery.
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const now = new Date();
-      // The theme can change at any time (system or Settings), so read it from the resolved background.
-      const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g)!.map(Number);
+      // Once a minute, keep Auto's theme in step with the time of day; a preview on the dial is left alone.
+      if (now.getMinutes() !== minute) { minute = now.getMinutes(); if (!document.documentElement.dataset.skyPreview) applyTheme(now); }
+      // A sky held at one hour (Personalisation, or its preview) shows that hour instead of now.
+      const held = document.documentElement.dataset.skyHour;
       gl.viewport(0, 0, w, h);
       gl.uniform2f(uRes, w, h);
       gl.uniform1f(uTime, still ? 0 : performance.now() / 1000);
-      gl.uniform1f(uHour, now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600);
+      const hour = held !== undefined ? Number(held) : now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+      gl.uniform1f(uHour, hour);
       gl.uniform1f(uPhase, moonPhase(now));
-      gl.uniform1f(uDark, r + g + b < 384 ? 1 : 0);
+      const dark = skyDarkness(hour);
+      gl.uniform1f(uDark, dark);
+      // Text that sits straight on the sky reads data-sky (globals.css), so it stays legible whatever the theme.
+      const tone = dark > 0.5 ? "night" : "day";
+      if (document.documentElement.dataset.sky !== tone) document.documentElement.dataset.sky = tone;
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
@@ -219,7 +229,12 @@ export default function Sky() {
     loop();
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("resize", wake);
+    // A new sky hour (the Personalisation ring) repaints at once, even when motion is reduced and the loop
+    // otherwise waits a minute between frames.
+    const seen = new MutationObserver(wake);
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-sky-hour"] });
     return () => {
+      seen.disconnect();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("resize", wake);

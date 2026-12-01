@@ -7,7 +7,8 @@ import { minutesBefore, splitReminders, tidyReminders } from "@/lib/types";
 import ReminderChips from "./ReminderChips";
 import { isCurrent, seatsOf, type Circle } from "@/lib/circles";
 import { hhmm, isTaskOverdue, localToDateTime, todayISO } from "@/lib/time";
-import { expandRule, toRule, NO_REPEAT, type RepeatChoice } from "@/lib/recurrence";
+import { expandRule, hourlyOf, toRule, NO_REPEAT, type HourlyRule, type RepeatChoice } from "@/lib/recurrence";
+import HourlyPicker from "./HourlyPicker";
 import RepeatPicker from "./RepeatPicker";
 import { Named, Step } from "./FormBits";
 
@@ -29,6 +30,8 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
     const ref = dueAt(existing.due_date, hhmm(existing.due_time)).toUTC().toISO()!;
     return tidyReminders([existing.notify_at, ...(existing.extra_notify_at ?? [])].map((n) => (n ? minutesBefore(ref, n) : null)));
   });
+  // Every N hours on the due day, until done; null for none.
+  const [hourly, setHourly] = useState<HourlyRule | null>(() => hourlyOf(existing?.hourly));
   const [notes, setNotes] = useState(existing?.notes ?? "");
   // Shared with this circle, or "" for private. New ones start in the circle being viewed.
   const [circleId, setCircleId] = useState(existing ? existing.circle_id ?? "" : startCircle ?? "");
@@ -57,6 +60,7 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
     // A repeating task becomes one task per date. The times do not matter here: only the dates are used.
     const dates = (!existing || remake) && rep.freq ? expandRule(toRule(rep, due, "00:00", "00:01", tz)).map((o) => o.date) : [due];
     if (!dates.length) return setError("No date matches that repeat before it ends.");
+    if (hourly && !hourlyOf(hourly)) return setError("The hourly reminder ends before it starts. Choose a later end time.");
     // The reminders of the task due on `d`. One whose time has already passed is left out.
     const remindersFor = (d: string) => {
       const at = reminders.map((m) => dueAt(d).minus({ minutes: m }));
@@ -66,7 +70,7 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
     setSaving(true);
     setError(null);
     // What every task of a run has in common. circle_id is sent only when the database has the sharing columns.
-    const shared = { title: title.trim(), due_time: dueTime || null, notes: notes.trim() || null, ...(ctx.sharing ? { circle_id: circleId || null } : {}), ...(ctx.people ? { assignee_id: circleId ? assignee || null : null } : {}) };
+    const shared = { title: title.trim(), due_time: dueTime || null, notes: notes.trim() || null, ...(ctx.sharing ? { circle_id: circleId || null } : {}), ...(ctx.people ? { assignee_id: circleId ? assignee || null : null } : {}), ...(ctx.hourly ? { hourly } : {}) };
     const row = { ...shared, due_date: due, ...remindersFor(due) };
     // One row per date.
     const rows = dates.map((d) => ({ ...shared, due_date: d, ...remindersFor(d), client_request_id: crypto.randomUUID() }));
@@ -187,12 +191,13 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
           </Step>
         )}
 
-        <Step icon="more" name="More" set={reminders.length > 0 || !!rep.freq || !!notes.trim()}>
+        <Step icon="more" name="More" set={reminders.length > 0 || !!hourly || !!rep.freq || !!notes.trim()}>
           <div className="stack">
             <fieldset className="field">
               <legend><Named icon="bell">Reminder</Named></legend>
               <ReminderChips value={reminders} onChange={setReminders} many={ctx.manyReminders} zero="When due" />
               {reminders.length > 0 && !dueTime && <p className="hint">Counted from 9 AM, as it has no time.</p>}
+              {ctx.hourly && <HourlyPicker value={hourly} onChange={setHourly} date={due} tz={tz} />}
             </fieldset>
             {!existing && <RepeatPicker value={rep} onChange={setRep} date={due} startTime="00:00" endTime="00:01" tz={tz} noun="task" />}
             {inRun && scope === "series" && (

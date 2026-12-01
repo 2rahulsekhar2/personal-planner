@@ -420,6 +420,51 @@ export function bankPosition(bank: Pick<Bank, "id" | "balance">, lines: Line[]) 
   return { incomeDue, expenseDue, after: round2(Number(bank.balance) + incomeDue - expenseDue) };
 }
 
+/**
+ * A bank's month, two ways.
+ *   budget: the plan. The balance entered, plus every income, minus every expense.
+ *   actual: what is really there. The balance, plus the income marked received, minus the expenses not yet marked
+ *           paid (one marked paid has left the bank already, so it no longer counts against it).
+ * A skipped item counts in neither.
+ */
+export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[]) {
+  const live = lines.filter((l) => l.item.bank_id === bank.id && !l.skipped);
+  const add = (f: (l: Line) => boolean) => round2(live.filter(f).reduce((n, l) => n + expected(l), 0));
+  const balance = Number(bank.balance);
+  const income = add((l) => l.item.kind === "income");
+  const expense = add((l) => l.item.kind === "expense");
+  const received = add((l) => l.item.kind === "income" && l.paid);
+  const unpaid = add((l) => l.item.kind === "expense" && !l.paid);
+  return { balance, income, expense, received, unpaid, budget: round2(balance + income - expense), actual: round2(balance + received - unpaid) };
+}
+
+export interface LedgerRow {
+  line: Line;
+  date: string; // the first date it falls due in the month
+  amount: number; // + coming in, − going out; 0 when skipped (not happening)
+  balance: number; // what the plan has the bank holding once this row is through
+  actual: number; // the same, counting only what Actual counts (income received, expenses not yet paid)
+}
+/**
+ * A bank's month as a passbook page: from the balance entered, what comes in, then what goes out, each in date
+ * order, with what the bank holds after each: by the plan (`balance`), and by Actual's rule (`actual`: an income
+ * once received, an expense until paid). Skipped items move neither. The last of each is bankMonth's budget and actual.
+ */
+export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): LedgerRow[] {
+  let balance = Number(bank.balance);
+  let actual = balance;
+  return lines
+    .filter((l) => l.item.bank_id === bank.id)
+    .map((l) => ({ l, date: l.dates[0] ?? "" }))
+    .sort((a, b) => (a.l.item.kind === b.l.item.kind ? 0 : a.l.item.kind === "income" ? -1 : 1) || a.date.localeCompare(b.date))
+    .map(({ l, date }) => {
+      const amount = l.skipped ? 0 : round2(l.item.kind === "income" ? expected(l) : -expected(l));
+      balance = round2(balance + amount);
+      if (l.item.kind === "income" ? l.paid : !l.paid) actual = round2(actual + amount);
+      return { line: l, date, amount, balance, actual };
+    });
+}
+
 /** What falls due on one day: lines with a single date in the month. A daily or weekly item is a month's running total, not a bill for a day. */
 export const linesDueOn = (lines: Line[], date: string) => lines.filter((l) => !l.skipped && l.dates.length === 1 && l.dates[0] === date);
 

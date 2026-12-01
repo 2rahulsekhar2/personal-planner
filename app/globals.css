@@ -32,6 +32,25 @@
 /* Theme follows the system unless Settings stores a choice in data-theme. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+/* Grey sits between the two: Chrome's dark greys, neutral rather than blue, with soft white ink. Cards stand a step
+   above the page. It takes Dark's status colours (light-dark picks those under color-scheme: dark), which read on it. */
+:root[data-theme="grey"] {
+  color-scheme: dark;
+  --bg: #202124;
+  --surface: #292a2d;
+  --surface-2: #35363a;
+  --ink: #e8eaed;
+  --ink-2: #bdc1c6;
+  --muted: #9aa0a6;
+  --line: #3c4043;
+  --line-2: #5f6368;
+  --accent-soft: #2f2b45;
+  --danger-soft: #3c2328;
+  --danger-line: #6b3441;
+  --warn-soft: #3a3222;
+  --ok-soft: #22382b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px rgba(0, 0, 0, 0.35);
+}
 
 /* Activity palette: solid fill, mid-tone edge for swatches, dark ink. Same in both themes. */
 .act-sage  { --a-bg: #a5dda0; --a-bd: #4e9a48; --a-ink: #0e2a0c; }
@@ -223,7 +242,6 @@ button.avatar:hover { background: var(--accent-hover); }
 /* The whole address, wrapped rather than cut: this is where you check which account you are in. */
 .account-email { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
 /* Theme tiles: a miniature of the sky each theme gives you. */
-.theme-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 4px; border-block: 1px solid var(--line); }
 .theme-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 6px; border: 0; border-radius: 14px; background: none; font-size: 12px; color: var(--ink-2); cursor: pointer; }
 .theme-tile:hover { background: var(--surface-2); }
 .theme-tile.is-active { color: var(--ink); font-weight: 600; }
@@ -235,10 +253,15 @@ button.avatar:hover { background: var(--accent-hover); }
   background: radial-gradient(circle at 30% 40%, #e9e6dc 0 4.5px, transparent 5.5px), radial-gradient(circle at 68% 28%, #fff 0 1px, transparent 1.6px),
     radial-gradient(circle at 80% 62%, #fff 0 .8px, transparent 1.4px), linear-gradient(#0a0c1e, #1c1838);
 }
+/* Grey: an overcast sky, the sun a soft glow through it. */
+.sky-grey { background: radial-gradient(circle at 70% 40%, rgb(255 236 200 / .7) 0 4px, rgb(255 236 200 / .15) 9px, transparent 14px), linear-gradient(#202124, #3c4043); }
 .sky-system {
   background: radial-gradient(circle at 26% 44%, #ffb347 0 4.5px, transparent 5.5px), radial-gradient(circle at 76% 44%, #e9e6dc 0 4px, transparent 5px),
     linear-gradient(115deg, #dce5fb 0 50%, #12122a 50%);
 }
+/* The menu's way into Personalisation: a small Auto sky beside the word. */
+.account-personal { border-top: 1px solid var(--line); border-radius: 0; margin-top: 8px; padding-top: 12px; }
+.account-personal-sky { width: 28px; height: 18px; border-radius: 6px; flex-shrink: 0; }
 .account-out { display: flex; align-items: center; gap: 10px; margin-top: 2px; padding: 10px; border: 0; border-radius: 14px; background: none; color: var(--ink-2); cursor: pointer; text-align: left; }
 .account-out:hover, .account-out:focus-visible { background: var(--surface-2); color: var(--ink); }
 
@@ -384,6 +407,19 @@ button.avatar:hover { background: var(--accent-hover); }
 
 /* ---------- Agenda ---------- */
 .agenda { max-width: 680px; margin: 0 auto; }
+/* Day and Hours sit beside the sidebar like Week, across the full width. The sidebar's month marks the day. */
+.week-layout > .agenda { flex: 1; min-width: 0; max-width: none; margin: 0; }
+.day-cols { display: flex; flex-direction: column; }
+@media (min-width: 1024px) {
+  /* The day in two columns: appointments and free time, and beside them what falls due (tasks, money). */
+  .week-layout > .agenda .day-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 24px; align-items: start; }
+  .week-layout > .agenda .day-cols:not(:has(.day-side > *)) { grid-template-columns: minmax(0, 1fr); }
+  .day-cols > .day-side:empty { display: none; } /* nothing due: the appointments take the whole width */
+  .day-cols > .agenda-list { grid-column: 1; grid-row: 1; }
+  .day-cols > .day-side { grid-column: 2; grid-row: 1; }
+}
+/* With the sidebar's month in view, the strip of this week's days would only repeat it. */
+@media (min-width: 1200px) { .week-layout.is-day .daystrip { display: none; } }
 .daystrip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 16px; }
 .daystrip-day { border: 0; background: var(--surface); border-radius: 18px; padding: 10px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
 .daystrip-day .dow { font-size: 11px; color: var(--muted); text-transform: uppercase; }
@@ -457,6 +493,59 @@ button.avatar:hover { background: var(--accent-hover); }
 .agenda-gap { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; color: var(--muted); font-size: 13px; text-align: left; padding: 8px 14px; background: none; border: 1px dashed var(--line-2); border-radius: 14px; cursor: pointer; }
 .agenda-gap:hover, .agenda-gap:focus-visible { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
 .agenda-gap-plus { flex-shrink: 0; opacity: .7; }
+
+/* ---------- Hours ---------- */
+/* One day, hour by hour. A rail runs down the hour column; each hourly reminder is a mark on it at its minute.
+   An appointment is a card in the hour it starts, and a bar in its colour through every hour it runs on. */
+.hours-anytime { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px; font-size: 13px; }
+.hours-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.hour-row { display: grid; grid-template-columns: 60px 10px 1fr; min-height: var(--hour-px); border-top: 1px solid var(--line); scroll-margin: 96px 0; }
+.hour-row:first-child { border-top: 0; }
+.hour-row.is-empty { min-height: 40px; }
+/* Fitted to the window: every hour shares the height, an empty one giving way first; a busy day that will not fit
+   scrolls inside the list, never the page. */
+.hours-list.is-fit { display: flex; flex-direction: column; overflow-y: auto; }
+.hours-list.is-fit > .hour-row { flex: 1 1 0; min-height: 22px; }
+.hours-list.is-fit > .hour-row:not(.is-empty) { flex: 1 0 auto; }
+.hours-list.is-fit > .hour-fold { flex: none; }
+.hours-list.is-fit > .hour-row:last-child .hour-runs { margin-bottom: 0; } /* its 1px overlap would scroll the list */
+.hours-list.is-fit .hour-mark { padding-top: 4px; }
+.hour-mark { position: relative; padding: 6px 14px 0 0; text-align: right; font-size: 12px; line-height: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hour-mark::after { content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px; background: var(--line); }
+.hour-row.is-past .hour-mark time { opacity: .6; }
+.hour-row.is-now .hour-mark { color: var(--now); font-weight: 700; }
+.hour-row.is-now .hour-mark::after { background: color-mix(in srgb, var(--now) 45%, var(--line)); }
+.hour-ping-mark { position: absolute; right: 2px; z-index: 2; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.hour-row.is-past .hour-ping-mark { background: var(--surface); border: 2px solid var(--accent); }
+.hour-runs { display: flex; gap: 2px; margin: -1px 0; position: relative; z-index: 1; }
+.hour-runs i { width: 3px; background: var(--a-bg); }
+.hour-runs i.status-tentative { background: repeating-linear-gradient(180deg, var(--a-bg) 0 4px, transparent 4px 7px); }
+.hour-runs i.status-cancelled { background: var(--line-2); }
+.hour-body { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; padding: 6px 10px 6px 6px; }
+.hour-body .now-line { left: -16px; }
+.hour-pings { display: flex; flex-wrap: wrap; gap: 4px; }
+.hour-ping { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 500; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hour-ping.is-sent { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.hour-ping-time { font-variant-numeric: tabular-nums; font-weight: 700; margin-right: 2px; }
+.hour-appt { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; text-align: left; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--a-bg); color: var(--a-ink); cursor: pointer; }
+.hour-appt-time, .hour-appt-title { grid-column: 1; }
+.hour-appt .who { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.hour-appt-time { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; }
+.hour-appt-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hour-appt.status-tentative { background: transparent; box-shadow: inset 0 0 0 1.5px var(--a-bd); color: inherit; }
+.hour-appt.status-cancelled { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.hours-task { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; min-height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hours-task.is-overdue { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+.hours-task.is-done { color: var(--muted); text-decoration: line-through; }
+/* An empty hour is a button: press it to put something there. The plus shows on hover, and always on a touch screen. */
+.hour-free { flex: 1; display: flex; align-items: center; justify-content: flex-end; margin: -6px -10px -6px -6px; padding: 0 14px; border: 0; background: none; color: transparent; cursor: pointer; }
+.hour-free:hover, .hour-free:focus-visible { color: var(--accent-text); background: var(--accent-soft); }
+@media (hover: none) { .hour-free { color: var(--line-2); } }
+.hour-fold { border-top: 1px solid var(--line); }
+.hour-fold:first-child { border-top: 0; }
+.hour-fold button { width: 100%; display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px 10px 18px; border: 0; background: var(--surface-2); color: var(--ink-2); font-size: 13px; text-align: left; cursor: pointer; }
+.hour-fold button:hover { color: var(--accent-text); }
+.hourly { margin-top: 10px; }
 
 /* ---------- Cards, pages, lists ---------- */
 .page { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
@@ -822,20 +911,34 @@ p.outcome-reason { display: block; }
 /* ---------- Money ---------- */
 /* Amounts line up in columns: same-width digits everywhere a figure is shown. */
 .money-amt { font-variant-numeric: tabular-nums; }
-.money-tabs { align-self: flex-start; }
-/* Each tab keeps the width of its bold label, so picking one never shifts the others. */
-.money-tabs button { display: inline-grid; place-items: center; }
+/* As tall as the arrow buttons beside the month, so the toolbar reads as one line. */
+.money-tabs { align-self: flex-start; padding: 3px; gap: 2px; }
+/* Each tab keeps the width of its bold label, so picking one never shifts the others: the bold copy sits under the
+   label at no height. A column, not a grid, so that copy takes no share of the height and the label stays centred. */
+.money-tabs button {
+  position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 32px; padding: 0 14px; line-height: 1; transition: background .15s, color .15s;
+}
 .money-tabs button::after { content: attr(data-label); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; }
+.money-tabs button:not(.is-active):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+/* Month, Year and Banks are ways to look at the money; the rest are where it is kept. A hairline parts the two. */
+.money-tabs button:nth-child(4) { margin-left: 9px; }
+.money-tabs button:nth-child(4)::before { content: ""; position: absolute; left: -6px; top: 9px; bottom: 9px; width: 1px; background: var(--line-2); }
+@media (prefers-reduced-motion: reduce) { .money-tabs button { transition: none; } }
 /* Six tabs are wider than a phone. There they share the width, so the page itself never has to scroll sideways. */
 @media (max-width: 599px) {
   .money-tabs { align-self: stretch; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .money-tabs button { flex: 1 0 auto; padding: 0 4px; }
+  .money-tabs button { flex: 1 0 auto; padding: 0 6px; }
+  .money-tabs button:nth-child(4) { margin-left: 7px; }
+  .money-tabs button:nth-child(4)::before { left: -5px; }
 }
 .page h2 { font-size: 17px; }
 /* The year: a row an item, a column a month. A filled cell is a month the item falls due, in its type's colour:
    solid once paid or received, faint while still to come. The names stay put while the months scroll under them. */
 /* Every Money tab takes the same width as the year, panel or not, so the bar above never moves between tabs. */
 .page.is-wide { max-width: 1360px; }
+/* The Banks view, drawn at its zoom: the same 16px between its cards as the page has. */
+.banks-zoom { display: flex; flex-direction: column; gap: 16px; }
 /* On a wide screen with no panel open, the other tabs also lay their content out side by side, each in its own way.
    Below that the wrappers drop out and each is one column. (Not a container query: the content area
    holds menus placed with position: fixed, which containment would pin to it.) */
@@ -1008,10 +1111,14 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
   :is(.money-lines .task-row, .yr tr)[data-id] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .move-keys { display: none; }
 }
-.money-lines .task-check { padding: 0; border-radius: 50%; border-color: var(--line-2); }
-.money-lines .task-check:hover:not(:disabled) { border-color: var(--ok); }
-.money-lines .task-check.is-checked { background: var(--ok); border-color: var(--ok); color: var(--surface); }
-.money-lines .task-check:disabled { opacity: .4; cursor: default; }
+/* Money's ticks: an empty ring, or a green disc with a white tick in its middle. */
+:is(.money-lines, .ledger) .task-check { padding: 0; border-radius: 50%; border-color: var(--line-2); background: transparent; transition: background .15s, border-color .15s; }
+:is(.money-lines, .ledger) .task-check:hover:not(:disabled) { border-color: var(--ok); background: var(--ok-soft); }
+:is(.money-lines, .ledger) .task-check.is-checked { background: var(--ok); border-color: var(--ok); color: #fff; }
+:is(.money-lines, .ledger) .task-check.is-checked:hover:not(:disabled) { background: var(--ok); }
+:is(.money-lines, .ledger) .task-check svg { display: block; }
+:is(.money-lines, .ledger) .task-check:disabled { opacity: .4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { :is(.money-lines, .ledger) .task-check { transition: none; } }
 /* Lines gathered under their type: a heading with the type's total and how much of it is settled, then its lines. */
 .money-groups { display: flex; flex-direction: column; gap: 10px; }
 .money-group { padding: 0; overflow: hidden; }
@@ -1061,51 +1168,135 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .money-amt span { font-size: 12px; color: var(--muted); }
 .task-row.is-skipped { opacity: .55; }
 .task-row.is-skipped .money-amt strong { text-decoration: line-through; }
-/* A bank's month in one picture: the figure it ends on, then a bar of what it holds and expects with the unpaid
-   bills struck off the end, then the bills themselves. */
-.bank { display: flex; flex-direction: column; gap: 10px; font-variant-numeric: tabular-nums; }
+/* A bank's month as a passbook page: the balance entered, each item in date order with what the bank holds after it,
+   and a double rule over what the month ends on. Amounts and balances sit in right-aligned columns of even digits. */
+.bank { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
 .bank-head { display: flex; align-items: center; gap: 8px; }
 .bank-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bank-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .kit-mono.is-none { background: none; border: 1.5px dashed var(--line-2); color: var(--muted); }
-/* The jars on top: a bank each, as full as it is against the fullest, the unpaid bills hatched off the top. */
-.jars-card { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
-.jars-card.is-short .sum-left, .jars-card.is-short .sum-left strong { color: var(--danger); }
-.jars { display: flex; gap: 6px; overflow-x: auto; margin: 0 -6px; padding: 4px 6px 2px; }
-.jar-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 0 84px; max-width: 132px; padding: 8px 4px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; transition: opacity .15s ease; }
-.jar-pick:hover, .jar-pick.is-picked { background: var(--surface-2); }
-.jar-pick.is-dim { opacity: .4; }
-.jar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 46px; height: 76px; margin-bottom: 6px; border: 2px solid color-mix(in srgb, var(--a-bg) 70%, var(--line-2)); border-top-width: 0; border-radius: 4px 4px 14px 14px; overflow: hidden; background: color-mix(in srgb, var(--a-bg) 10%, transparent); }
-.jar::before { content: ""; position: absolute; top: 0; left: -2px; right: -2px; height: 2px; background: color-mix(in srgb, var(--a-bg) 70%, var(--line-2)); }
-.jar-keep { background: var(--a-bg); transition: height .25s ease; }
-.jar-out { background: repeating-linear-gradient(-45deg, var(--a-bg) 0 3px, transparent 3px 6px); opacity: .7; transition: height .25s ease; }
-.jar-pick.is-short .jar { border-color: var(--danger); background: var(--danger-soft); }
-.jar-pick.is-short .jar::before { background: var(--danger); }
-.jar-pick.is-short .jar-out { background: repeating-linear-gradient(-45deg, var(--danger) 0 3px, transparent 3px 6px); }
-.jar-pick.is-short strong { color: var(--danger); }
-.jar-name { max-width: 100%; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jar-pick strong { font-size: 13px; }
-/* A bank's month as a bridge: columns that step from now, up by what comes, down by the bills, to what is left. */
-.bridge { list-style: none; margin: 4px 0 0; padding: 0; display: flex; gap: 8px; }
-.bridge li { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.bridge-col { position: relative; width: 100%; height: 72px; margin-bottom: 4px; border-bottom: 1px solid var(--line-2); }
-.bridge-col i { position: absolute; left: 12%; right: 12%; bottom: 0; min-height: 2px; border-radius: 5px 5px 0 0; }
-.bridge .is-now i { background: color-mix(in srgb, var(--a-bg, var(--accent)) 55%, transparent); }
-.bridge .is-in i { background: var(--ok); border-radius: 5px; }
-.bridge .is-out i { background: repeating-linear-gradient(-45deg, var(--ink-2) 0 3px, transparent 3px 6px); border-radius: 5px; }
-.bridge .is-left i { background: var(--a-bg, var(--accent)); }
-.bank.is-short .bridge .is-out i { background: repeating-linear-gradient(-45deg, var(--danger) 0 3px, transparent 3px 6px); }
-.bank.is-short .bridge .is-left i { background: var(--danger); }
-.bank.is-short .bridge .is-left strong { color: var(--danger); }
-.bridge-mark { font-size: 11px; line-height: 1; color: var(--muted); }
-.bridge .is-in .bridge-mark { color: var(--ok); }
-.bridge strong { max-width: 100%; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bridge .is-left strong { font-size: 15px; }
-.bank-bills { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 4px; padding: 12px 0 2px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; cursor: pointer; }
-.bank-bills .bank-dots { flex: 1; margin: 0; padding: 0; border: 0; }
-.bank-count { font-size: 12px; color: var(--muted); }
-.bank-bills[aria-expanded="true"] .money-group-fold { rotate: 180deg; }
-@media (prefers-reduced-motion: reduce) { .jar-keep, .jar-out, .jar-pick { transition: none; } }
+.ledger { list-style: none; margin: 0; padding: 0; }
+/* Columns: tick, what, Budget (the plan, in grey), Actual (what counts with what is ticked). The section heads use the same widths. */
+.ledger { --col-b: 108px; --col-a: 112px; }
+.ledger-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) var(--col-b) var(--col-a); align-items: center; column-gap: 12px; min-height: 46px; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); }
+.ledger-row:is(.is-open, .is-close, .is-none, .ledger-cols) > .ledger-what { grid-column: 1 / 3; }
+.ledger-row.is-open { border-top: 0; min-height: 38px; }
+.ledger-row.is-open .ledger-what { font-size: 13px; color: var(--ink-2); }
+.ledger-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.ledger-what { cursor: pointer; }
+button.ledger-what:hover .ledger-name { color: var(--accent-text); }
+.ledger-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-when { font-size: 12px; color: var(--muted); }
+.ledger-amt { text-align: right; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.ledger-amt.is-neg { color: color-mix(in srgb, var(--danger) 70%, var(--muted)); }
+/* Actual's running balance: there if wanted, barely. */
+.ledger-run { display: block; font-size: 10px; font-weight: 400; color: var(--muted); opacity: .8; }
+.ledger-run.is-neg { color: var(--danger); }
+.ledger-bal { text-align: right; white-space: nowrap; font-weight: 600; line-height: 1.25; }
+.ledger-row.is-income .ledger-bal { color: var(--ok); }
+.ledger-bal .is-none, .ledger-bal.is-none { color: var(--muted); font-weight: 400; }
+.ledger-bal.is-neg { color: var(--danger); }
+.ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name { color: var(--muted); text-decoration: line-through; }
+.ledger-row.is-skipped .ledger-amt { text-decoration: line-through; }
+.ledger-cols { min-height: 0; padding-top: 0; padding-bottom: 2px; border-top: 0; font-size: 12px; color: var(--muted); }
+.ledger-cols .ledger-bal { font-weight: 500; color: var(--ink-2); }
+.ledger-cols + .ledger-row.is-open { border-top: 1px solid var(--line); }
+/* What comes in and what goes out, each under its own heading with its total, a gap apart. Money in is green
+   throughout; money out stays in ink. */
+.ledger-part { margin-top: 14px; }
+.ledger-part-head { display: grid; grid-template-columns: minmax(0, 1fr) var(--col-b) var(--col-a); align-items: baseline; column-gap: 12px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
+.ledger-part-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.ledger-part.is-income .ledger-part-head { background: var(--ok-soft); }
+.ledger-part-head h3 { font-size: 14px; font-weight: 600; }
+.ledger-part.is-income .ledger-part-head h3, .ledger-part.is-income .ledger-part-total { color: var(--ok); }
+.ledger-part-count { flex: 1; font-size: 12px; color: var(--muted); }
+.ledger-part-total { font-weight: 700; white-space: nowrap; text-align: right; }
+.ledger-part-total.is-budget { font-size: 13px; font-weight: 600; color: var(--muted); }
+.ledger-part.is-income .ledger-part-total.is-budget { color: color-mix(in srgb, var(--ok) 60%, var(--muted)); }
+.ledger-part .ledger-row:first-child { border-top: 0; }
+/* The month's end, under a double rule: the figure the page is for. */
+.ledger-row.is-close { margin-top: 14px; border-top: 3px double var(--line-2); }
+.ledger-row.is-close .ledger-what { font-weight: 600; }
+.ledger-row.is-close .ledger-amt { font-size: 15px; font-weight: 600; }
+.ledger-row.is-close .ledger-bal { font-size: 19px; letter-spacing: -.01em; }
+/* On top, the banks side by side as a statement summary; a bank's name jumps to its page. */
+.ledger-sum { overflow-x: auto; font-variant-numeric: tabular-nums; }
+.ledger-table { width: 100%; min-width: 520px; margin-top: 10px; border-collapse: collapse; }
+.ledger-table th, .ledger-table td { padding: 9px 0 9px 16px; text-align: right; white-space: nowrap; }
+.ledger-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.ledger-table thead th { padding-top: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.ledger-table tbody tr { border-top: 1px solid var(--line); }
+.ledger-table tbody th { font-weight: 500; }
+.ledger-table .is-in { color: var(--ok); }
+.ledger-table .is-out { color: var(--ink-2); }
+.ledger-table .is-left { font-weight: 700; }
+.ledger-table .is-budget { color: var(--ink-2); font-weight: 600; }
+.ledger-table .is-neg { color: var(--danger); }
+.ledger-table tfoot tr { border-top: 3px double var(--line-2); }
+.ledger-table tfoot th { font-weight: 600; }
+.ledger-jump { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ledger-jump:hover { color: var(--accent-text); }
+.ledger-jump .kit-mono { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+.bank { scroll-margin-top: 80px; }
+/* Banks are kept in the summary, in place: the pencil by a name or a balance turns that text into a field where it
+   stands, with a cursor and an underline and no box. Enter or clicking away saves; Escape puts it back. */
+.ledger-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* The month's end across all banks, two ways side by side. */
+.bank-two { display: flex; flex-wrap: wrap; gap: 8px 40px; }
+.bank-fig { display: grid; gap: 1px; margin: 0; }
+.bank-fig span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.bank-fig strong { font-size: 30px; letter-spacing: -.02em; line-height: 1.15; }
+.bank-fig small { font-size: 12px; color: var(--muted); }
+.bank-fig.is-neg strong { color: var(--danger); }
+.bank-name-edit { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.bank-pencil { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; color: var(--muted); }
+.bank-pencil:hover { color: var(--ink); }
+.bank-bal-edit { display: inline-flex; margin: -4px -6px -4px 0; padding: 3px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bank-bal-edit:hover { background: var(--surface-2); }
+.bank-bal-figure { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.bank-bal-line { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.bank-bal-line svg { color: var(--muted); }
+.ledger-table .bank-bal-figure small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.bank-bal-edit.is-neg { color: var(--danger); }
+.bank-bal-edit.is-unset { color: var(--accent-text); font-size: 13px; }
+.bank-bal-edit.is-unset svg { color: inherit; }
+:is(.ledger-sum, .bank-empty) input.inline-field { width: auto; min-height: 0; padding: 0 0 1px; border: 0; border-bottom: 1.5px solid var(--accent); border-radius: 0; background: transparent; font: inherit; color: inherit; outline: none; }
+:is(.ledger-sum, .bank-empty) input.inline-field.is-num { text-align: right; font-weight: 600; }
+:is(.ledger-sum, .bank-empty) input.inline-field::placeholder { color: var(--muted); font-weight: 400; }
+.bank-archive { margin-left: 8px; font-size: 12px; color: var(--muted); }
+.bank-new { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.bank-ok { color: var(--ok); }
+.ledger-table tr.bank-new-row td { text-align: left; }
+.bank-archived { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 13px; }
+.bank-archived .chip { min-height: 26px; font-size: 12px; }
+.bank-empty { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.bank-empty p { margin: 0; }
+/* A phone has no room for two figure columns beside a name: the balance sits over the item's amount. */
+@media (max-width: 599px) {
+  .ledger-row { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "c w b" "c w a"; column-gap: 10px; }
+  .ledger-row > .task-check { grid-area: c; }
+  .ledger-row > .ledger-what { grid-area: w; }
+  .ledger-row > .ledger-bal { grid-area: b; }
+  .ledger-row > .ledger-amt { grid-area: a; font-size: 12px; }
+  .ledger-cols { display: none; }
+  .ledger-part-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .ledger-part-total.is-budget { grid-row: 2; grid-column: 2; }
+  .ledger-row.is-close .ledger-amt { font-size: 13px; }
+  .ledger-row.is-open > .ledger-what, .ledger-row.is-close > .ledger-what, .ledger-row.is-none > .ledger-what { grid-area: 1 / 1 / 3 / 3; }
+  /* The summary keeps each bank, its balance and what it ends on; its page below has the rest. */
+  .ledger-table { min-width: 0; }
+  .ledger-table :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) { display: none; }
+  .bank-fig strong { font-size: 24px; }
+  .ledger-sum { min-width: 0; }
+  .ledger-table :is(th, td) { padding-left: 6px; }
+  .ledger-jump { max-width: 82px; }
+  .bank-pencil { width: 22px; height: 22px; }
+  .bank-new { flex-wrap: nowrap; gap: 8px; }
+  :is(.ledger-sum, .bank-empty) .bank-new input.inline-field { flex: 1 1 0; min-width: 0; }
+  .ledger-table .bank-bal-edit { margin-right: -4px; padding: 4px 6px; }
+  .ledger-jump .kit-mono { display: none; }
+  .ledger-jump-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bank-bal-edit.is-unset { font-size: 12px; }
+}
 .bank-dots { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 -4px; padding-top: 12px; border-top: 1px solid var(--line); }
 .bank-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink-2); }
 .bank-dots i.is-paid { background: var(--ok); border-color: var(--ok); }
@@ -1124,8 +1315,6 @@ button.disclosure.line-head { width: 100%; padding: 0; color: inherit; }
 .kit-board { display: flex; flex-direction: column; gap: 28px; }
 .kit { display: flex; flex-direction: column; gap: 10px; }
 .kit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.kit-total { margin-right: auto; font-size: 13px; color: var(--muted); }
-.kit-total strong { margin-left: 4px; font-size: 18px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .kit-row { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
 .kit-row > li { display: flex; min-width: 0; }
 .kit-token {
@@ -1146,12 +1335,8 @@ button.kit-token:hover, a.kit-token:hover { border-color: var(--line-2); backgro
 .kit-add-mark { display: grid; place-items: center; flex-shrink: 0; }
 .kit-add-text { font-size: 13px; }
 
-/* Banks: a tile each, the balance as the thing you read. The coloured monogram tells one bank from another. */
-.kit-tiles .kit-token { flex-direction: column; align-items: flex-start; gap: 2px; width: 196px; min-height: 108px; padding: 14px 14px 12px; border-radius: var(--radius); box-shadow: var(--shadow); }
-.kit-bank-top { display: flex; align-items: center; gap: 8px; max-width: 100%; margin-bottom: 10px; }
+/* The coloured monogram tells one bank, type or person from another. */
 .kit-mono { display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 7px; background: var(--a-bg); color: var(--a-ink); font-size: 12px; font-weight: 700; }
-.kit-balance { font-size: 22px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.kit-tiles .kit-add { align-items: center; justify-content: center; gap: 6px; box-shadow: none; }
 
 /* Family: faces. A dot marks someone who is also in the circle. */
 .kit-faces-row, .kit-row.kit-faces { gap: 4px 6px; }
@@ -1235,8 +1420,6 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .kit-dot { position: absolute; left: -5px; top: 50%; translate: 0 -50%; width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); box-shadow: 0 0 0 3px var(--bg); }
 .kit-backups li:first-child .kit-dot { background: var(--accent); }
 @media (max-width: 599px) {
-  .kit-tiles > li { flex: 1 1 150px; }
-  .kit-tiles .kit-token { width: 100%; }
   .kit-moves > * { flex: 1 1 100%; }
 }
 
@@ -1254,14 +1437,16 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 
 /* Who it is for: a ring of shares with the month's spending in the middle, and each person beside it. */
 .ins-split { display: flex; align-items: center; gap: 18px; }
-.ins-ring { position: relative; width: 132px; flex-shrink: 0; }
+/* The figure in the middle is sized by the ring (cqw: a hundredth of its width), so a lakh-sized amount stays inside. */
+.ins-ring { position: relative; width: 132px; flex-shrink: 0; container-type: inline-size; }
 .ins-ring svg { display: block; width: 100%; }
 .ins-ring circle { fill: none; stroke-width: 5; stroke: var(--a-bg); }
 .ins-ring circle.ins-ring-track { stroke: var(--surface-2); }
 .ins-ring circle.is-none { stroke: var(--line-2); }
 .ins-ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
-.ins-ring-mid strong { font-size: 17px; letter-spacing: -.01em; }
-.ins-ring-mid span { font-size: 12px; color: var(--muted); }
+.ins-ring-mid { padding: 0 22%; text-align: center; }
+.ins-ring-mid strong { max-width: 100%; font-size: 11.5cqw; letter-spacing: -.02em; white-space: nowrap; }
+.ins-ring-mid span { font-size: 9cqw; color: var(--muted); }
 .ins-legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .ins-legend li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; column-gap: 8px; }
 .ins-face { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--a-bg); color: var(--a-ink); font-size: 12px; font-weight: 700; }
@@ -1313,6 +1498,14 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
   .ins-ring { width: 112px; }
 }
 /* ---------- Sky: a fixed backdrop that keeps the viewer's local time (see Sky.tsx) ---------- */
+/* Text that sits straight on the sky (headings, the month in the toolbar, keys) follows the sky's own hour, not the
+   page's theme: light on a night sky, dark on a day sky. Inside a card it keeps the theme's colours. */
+:root[data-sky="night"] { --on-sky: #f3f2ee; --on-sky-2: #c4c8d2; }
+:root[data-sky="day"] { --on-sky: #15141a; --on-sky-2: #4a4e59; }
+:is(.toolbar-title, .agenda-heading, .page-head, .ins-key):not(.card *) { color: var(--on-sky, inherit); }
+:is(.toolbar-title, .agenda-heading, .page-head, .ins-key):not(.card *) :is(.muted, small, .heading-caret, .line-day, .add-hint, .hint) { color: var(--on-sky-2, inherit); }
+/* A button there has its own surface, so its label keeps the theme's ink. */
+:is(.toolbar-title, .agenda-heading, .page-head, .ins-key):not(.card *) :is(.btn, .chip) { color: var(--ink); }
 .sky { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
 
 /* ---------- Mobile ---------- */
@@ -1570,3 +1763,44 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 }
 .item-timeline.is-collapsed .tl, .item-timeline.is-collapsed .tl-foot { display: none; }
 .item-timeline.is-collapsed .tl-head { margin-bottom: 0; padding-bottom: 0; }
+
+/* ---------- Personalisation ---------- */
+/* A window over a barely dimmed page, so the backdrop the dial previews stays in view around it. */
+.personal {
+  width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; box-shadow: var(--shadow);
+  animation: add-menu-in .18s cubic-bezier(.16, 1, .3, 1);
+}
+.personal::backdrop { background: rgb(0 0 0 / .12); }
+.personal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 20px; }
+.personal-head h2 { font-size: 18px; }
+.personal-sub { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.personal-sub span { font-size: 12px; font-weight: 400; color: var(--muted); }
+.personal-head + .personal-sub { padding: 4px 20px 6px; }
+.personal-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 14px 14px; border-bottom: 1px solid var(--line); }
+.personal-dial-wrap .personal-sub { align-self: stretch; }
+.personal-modes .theme-tile { padding: 6px 4px 8px; }
+.theme-tile-label { font-size: 13px; }
+.theme-tile-hint { font-size: 11px; line-height: 1.25; color: var(--muted); font-weight: 400; text-align: center; }
+.personal-modes .theme-tile[aria-checked="true"] .theme-sky { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.personal-dial-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 20px 20px; }
+.personal-lead { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
+/* The day as a dial: midnight at the bottom, sunrise on the left, noon at the top, sunset on the right. The ring is the
+   sky's colour at each hour; the knob is the sun by day and the moon by night. Drag it, or use the arrow keys. */
+.sky-dial { position: relative; display: grid; place-items: center; flex-shrink: 0; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.sky-dial:active { cursor: grabbing; }
+.sky-dial:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.sky-dial-ring { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 28px), #000 calc(100% - 27px)); mask: radial-gradient(circle closest-side, transparent calc(100% - 28px), #000 calc(100% - 27px)); box-shadow: inset 0 0 0 1px var(--line-2); }
+.sky-dial-tick { position: absolute; left: 50%; top: 50%; width: 44px; margin: -7px 0 0 -22px; font-size: 10px; line-height: 14px; text-align: center; color: var(--muted); pointer-events: none; }
+.sky-dial-face { position: absolute; inset: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08), 0 6px 20px rgb(0 0 0 / .18); transition: background .2s; pointer-events: none; }
+.sky-dial-face.is-day { color: #1b1f33; }
+.sky-dial-face.is-night { color: #f1efe8; }
+.sky-dial-face small { font-size: 10px; font-weight: 600; letter-spacing: .04em; opacity: .7; }
+.sky-dial-face strong { font-size: 22px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.sky-dial-face span { font-size: 11px; opacity: .8; }
+.sky-dial-knob { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none; }
+.sky-dial-knob.is-sun { background: #ffb347; box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 0 18px 4px rgb(255 179 71 / .65); }
+.sky-dial-knob.is-moon { background: radial-gradient(circle at 65% 40%, transparent 0 6px, #e9e6dc 6.5px); box-shadow: 0 0 0 3px rgb(255 255 255 / .55), 0 0 14px 2px rgb(233 230 220 / .35); }
+.personal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+@media (max-width: 420px) { .personal-modes { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .personal, .sky-dial-face { animation: none; transition: none; } }

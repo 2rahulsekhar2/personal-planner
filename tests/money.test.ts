@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
+import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
 import { byPlace, movedTo, oneAName } from "@/lib/money";
 
 const item = (over: Partial<MoneyItem>): MoneyItem => ({
@@ -69,6 +69,29 @@ describe("a month's lines and totals", () => {
   it("shows what a bank holds after the month's unpaid items", () => {
     expect(bankPosition({ id: "b1", balance: 5000 }, lines)).toEqual({ incomeDue: 90000, expenseDue: 1500, after: 93500 });
     expect(bankPosition({ id: "b2", balance: 100 }, lines).after).toBe(100); // its only expense is skipped
+  });
+  it("lists a bank's month in date order, with what it holds after each item", () => {
+    const rows = bankLedger({ id: "b1", balance: 5000 }, lines);
+    // Money in comes first, then money out, each by date. The plan counts every item, paid or not.
+    expect(rows.map((r) => [r.line.item.id, r.date, r.amount, r.balance])).toEqual([
+      ["pay", "2026-11-01", 90000, 95000], ["milk", "2026-11-01", -1500, 93500], ["wifi", "2026-11-15", -1180, 92320],
+    ]);
+    expect(rows.at(-1)!.balance).toBe(bankMonth({ id: "b1", balance: 5000 }, lines).budget);
+    // Actual's running figure: the salary is not received yet and wifi is paid, so only milk moves it.
+    expect(rows.map((r) => r.actual)).toEqual([5000, 3500, 3500]);
+    expect(rows.at(-1)!.actual).toBe(bankMonth({ id: "b1", balance: 5000 }, lines).actual);
+  });
+  it("gives a bank's month as planned and as it really stands", () => {
+    // Salary not yet received; milk not yet paid; wifi paid (1,180 of 1,200 budgeted).
+    expect(bankMonth({ id: "b1", balance: 5000 }, lines)).toEqual({
+      balance: 5000, income: 90000, expense: 2680, received: 0, unpaid: 1500,
+      budget: 92320, // 5,000 + 90,000 − 1,500 − 1,180
+      actual: 3500, // 5,000 + nothing received − 1,500 still to pay
+    });
+    const paid = lines.map((l) => (l.item.id === "pay" ? { ...l, paid: true } : l));
+    expect(bankMonth({ id: "b1", balance: 5000 }, paid).actual).toBe(93500); // the salary is in once it is ticked
+    expect(bankMonth({ id: "b2", balance: 100 }, lines)).toMatchObject({ budget: 100, actual: 100 }); // a skipped bill counts in neither
+    expect(bankLedger({ id: "b2", balance: 100 }, lines).map((r) => r.balance)).toEqual([100]); // skipped moves nothing
   });
 });
 

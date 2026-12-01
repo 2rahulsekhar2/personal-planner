@@ -6,6 +6,7 @@ import { todayISO, isTaskOverdue, startOfWeek } from "@/lib/time";
 import WeekView from "./WeekView";
 import WeekSidebar from "./WeekSidebar";
 import AgendaView from "./AgendaView";
+import HoursView from "./HoursView";
 import TasksView from "./TasksView";
 import ActivityTypesView from "./ActivityTypesView";
 import PlacesView from "./PlacesView";
@@ -28,7 +29,7 @@ import { linesDueOn, monthLines, type Line, type MoneyItem } from "@/lib/money";
 import SearchDialog, { type Hit } from "./SearchDialog";
 import type { Appointment, Task } from "@/lib/types";
 
-export type View = "week" | "agenda" | "tasks" | "types" | "places" | "settings" | "circles" | "activity";
+export type View = "week" | "agenda" | "hours" | "tasks" | "types" | "places" | "settings" | "circles" | "activity";
 
 export type PanelState =
   | { kind: "new-appt"; typeId?: string; date?: string; start?: string; end?: string }
@@ -38,12 +39,13 @@ export type PanelState =
   | { kind: "edit-task"; id: string }
   | null;
 
-// Week / Day switch, shown in the calendar toolbars.
+// Week / Day / Hours switch, shown in the calendar toolbars.
+const VIEW_LABEL = { week: "Week", agenda: "Day", hours: "Hours" } as const;
 function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
   return (
     <div className="view-toggle" role="group" aria-label="Calendar view">
-      {(["week", "agenda"] as const).map((v) => (
-        <button key={v} className={view === v ? "is-active" : ""} aria-pressed={view === v} title={view !== v ? undefined : v === "week" ? "Go to this week" : "Go to today"} onClick={() => onChange(v)}>{v === "week" ? "Week" : "Day"}</button>
+      {(["week", "agenda", "hours"] as const).map((v) => (
+        <button key={v} className={view === v ? "is-active" : ""} aria-pressed={view === v} title={view !== v ? undefined : v === "week" ? "Go to this week" : "Go to today"} onClick={() => onChange(v)}>{VIEW_LABEL[v]}</button>
       ))}
     </div>
   );
@@ -173,11 +175,12 @@ export default function Planner() {
 
   const closePanel = () => setPanel(null);
 
-  // The calendar view last used (Week or Day): where the brand, and saving an appointment, return to.
+  // The calendar view last used (Week, Day or Hours): where the brand, and saving an appointment, return to.
   const calView = useRef<View>("agenda");
-  if (view === "week" || view === "agenda") calView.current = view;
-  // Switching to Day lands on today. Pressing Week while already in Week goes back to this week: it stands in for a Today button.
-  const toggle = view ? <ViewToggle view={view} onChange={(v) => { if (v === "agenda" || v === view) setDay(todayISO(tz)); setView(v); }} /> : null;
+  if (view === "week" || view === "agenda" || view === "hours") calView.current = view;
+  // Leaving Week for Day or Hours lands on today; Day and Hours swap on the same day. Pressing the view already open
+  // goes back to this week or today: it stands in for a Today button.
+  const toggle = view ? <ViewToggle view={view} onChange={(v) => { if (v === view || (view === "week" && v !== "week")) setDay(todayISO(tz)); setView(v); }} /> : null;
 
   // After saving an appointment: close the form and show its day on the calendar.
   const showSaved = (date?: string) => {
@@ -369,7 +372,16 @@ export default function Planner() {
             </div>
           )}
           {view === "agenda" && (
+            <div className="week-layout is-day">
+            <WeekSidebar dayView ctx={viewCtx} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} />
             <AgendaView ctx={viewCtx} bills={bills} onPayBill={!circle || canAdd(circle, ctx.userId) ? payBill : undefined} onOpenBills={() => switchMode("money")} mayFinish={mayFinish} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
+            </div>
+          )}
+          {view === "hours" && (
+            <div className="week-layout is-day">
+            <WeekSidebar dayView ctx={viewCtx} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} />
+            <HoursView ctx={viewCtx} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
+            </div>
           )}
           {view === "tasks" && <TasksView ctx={{ ...ctx, tasks: myTasks }} onOpen={(id) => setPanel({ kind: "edit-task", id })} onNew={() => setPanel({ kind: "new-task" })} />}
           {view === "types" && <ActivityTypesView ctx={ctx} />}

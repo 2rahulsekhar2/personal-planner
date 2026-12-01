@@ -67,6 +67,7 @@ export interface Task {
   due_time: string | null; // HH:mm[:ss]
   notify_at: string | null;
   extra_notify_at?: string[]; // further reminders; absent until 0023_multi_reminders.sql has been run
+  hourly?: unknown; // every N hours on the due day (HourlyRule, read with hourlyOf); absent until 0028_hourly_reminders.sql has been run
   notes: string | null;
   state: TaskState;
   completed_at: string | null;
