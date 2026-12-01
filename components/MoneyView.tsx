@@ -1091,24 +1091,47 @@ function CarryOver({ lines, from, into, waiting, onPaid, onMove, onSkip }: {
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (l: Line, fn: (l: Line) => Promise<unknown>) => { setBusy(l.item.id); await fn(l); setBusy(null); };
+  const sum = (k: MoneyKind) => lines.filter((l) => l.item.kind === k).reduce((n, l) => n + expected(l), 0);
+  const toCome = sum("income"), toPay = sum("expense");
   return (
     <section className="card carry" aria-labelledby="carry-title">
-      <h2 id="carry-title">Left open from {from}</h2>
-      <p className="muted">Answer each one: it is done, it moves to {into}, or it is skipped.</p>
-      <ul className="list">
-        {lines.map((l) => (
-          <li key={l.item.id}>
-            <span className="carry-name">{l.item.name}</span>
-            <strong>{inr(expected(l))}</strong>
-            {waiting(l) ? <span className="muted carry-wait">Move to {into} is waiting for approval</span> : (
-              <span className="carry-acts">
-                <button className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => run(l, onPaid)}>{l.item.kind === "expense" ? "Paid" : "Received"}</button>
-                <button className="btn btn-sm" disabled={busy !== null} onClick={() => run(l, onMove)}>Move to {into}</button>
-                <button className="btn btn-sm btn-ghost" disabled={busy !== null} onClick={() => run(l, onSkip)}>Skip</button>
+      <div className="carry-head">
+        <div className="carry-title">
+          <h2 id="carry-title">Still open from {from}</h2>
+          <p>Settle each one to close {from}: done, moved to {into}, or skipped.</p>
+        </div>
+        <p className="carry-total">
+          {toCome > 0 && <span className="is-in"><strong>+ {inr(toCome)}</strong> to come</span>}
+          {toPay > 0 && <span><strong>− {inr(toPay)}</strong> to pay</span>}
+        </p>
+      </div>
+      <ul className="carry-list">
+        {lines.map((l) => {
+          const income = l.item.kind === "income";
+          const due = l.dates[0] ? DateTime.fromISO(l.dates[0]).toFormat("ccc d LLL") : null;
+          return (
+            <li key={l.item.id} className={income ? "is-in" : "is-out"}>
+              <span className="carry-kind" aria-hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={income ? "M12 5v14M6 13l6 6 6-6" : "M12 19V5M6 11l6-6 6 6"} /></svg>
               </span>
-            )}
-          </li>
-        ))}
+              <span className="carry-what">
+                <span className="carry-name">{l.item.name}</span>
+                <small>{income ? "Income" : "Expense"}{due ? `, due ${due}` : ""}</small>
+              </span>
+              <strong className="carry-amt">{income ? "+ " : "− "}{inr(expected(l))}</strong>
+              {waiting(l) ? <span className="carry-wait">Move to {into} is waiting for approval</span> : (
+                <span className="carry-acts" role="group" aria-label={`Settle ${l.item.name}`}>
+                  <button className="carry-act is-done" disabled={busy !== null} onClick={() => run(l, onPaid)}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    {income ? "Received" : "Paid"}
+                  </button>
+                  <button className="carry-act" disabled={busy !== null} onClick={() => run(l, onMove)}>Move to {into}</button>
+                  <button className="carry-act is-skip" disabled={busy !== null} onClick={() => run(l, onSkip)}>Skip</button>
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

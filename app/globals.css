@@ -1151,14 +1151,45 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .line-meta { display: flex; align-items: center; gap: 6px; }
 .kit-mono.is-mini { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }
 /* Last month's open lines: a card that stays until each is answered. */
-.carry { display: grid; gap: 6px; border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
-.carry h2 { font-size: 15px; color: var(--warn); }
-.carry p { margin: 0; font-size: 13px; }
-.carry li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--warn) 20%, transparent); }
-.carry-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
-.carry li strong { font-variant-numeric: tabular-nums; }
-.carry-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.carry-wait { font-size: 13px; }
+/* Last month's loose ends: a plain card with an amber edge, the totals at the right, and on each line one quiet
+   three-way choice (done, move on, skip) rather than three loud buttons. */
+.carry { display: grid; gap: 4px; position: relative; overflow: hidden; padding-left: 22px; }
+.carry::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--warn); }
+.carry-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding-bottom: 8px; }
+.carry-title h2 { font-size: 17px; }
+.carry-title h2::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--warn); vertical-align: middle; }
+.carry-title p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.carry-total { display: flex; gap: 18px; margin: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.carry-total strong { font-size: 18px; color: var(--ink); margin-right: 4px; }
+.carry-total .is-in strong { color: var(--ok); }
+.carry-total span { white-space: nowrap; }
+.carry-list { list-style: none; margin: 0; padding: 0; }
+.carry-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; align-items: center; column-gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.carry-kind { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); }
+.carry-list li.is-in .carry-kind { background: var(--ok-soft); color: var(--ok); }
+.carry-what { display: flex; flex-direction: column; min-width: 0; }
+.carry-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carry-what small { font-size: 12px; color: var(--muted); }
+.carry-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.carry-list li.is-in .carry-amt { color: var(--ok); }
+.carry-acts { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.carry-act { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 14px; border: 0; border-left: 1px solid var(--line-2); background: none; color: var(--ink-2); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.carry-act:first-child { border-left: 0; }
+.carry-act:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.carry-act.is-done { color: var(--ok); font-weight: 600; }
+.carry-act.is-done:hover:not(:disabled) { background: var(--ok-soft); color: var(--ok); }
+.carry-act.is-skip { color: var(--muted); }
+.carry-act:disabled { opacity: .5; cursor: default; }
+.carry-act:focus-visible { outline-offset: -2px; }
+.carry-wait { font-size: 13px; color: var(--muted); }
+/* A phone: the choice goes under the name, full width, its three parts sharing it. */
+@media (max-width: 640px) {
+  .carry-list li { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 10px; }
+  .carry-acts, .carry-wait { grid-column: 2 / -1; }
+  .carry-acts { display: flex; }
+  .carry-act { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .carry-act { transition: none; } }
 /* With the card above it the year cannot keep to one screen: the page scrolls and the grid runs its full height. */
 .page:has(.carry) .yr { max-height: none; }
 .money-plan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
