@@ -457,6 +457,32 @@ const NAME_W = [96, 480];
 /** The five sizes the year table can be drawn at, smallest first; the middle one is the usual size. */
 const YEAR_ZOOM = [0.8, 0.9, 1, 1.1, 1.2];
 
+/** How big a view is drawn: a step of YEAR_ZOOM, the middle being the usual size. Kept per device, per view. */
+function useZoom(key: string) {
+  const [at, setAt] = useState(2);
+  useEffect(() => { try { const n = Number(localStorage.getItem(key)); if (n >= 0 && n < YEAR_ZOOM.length) setAt(n); } catch {} }, [key]);
+  const by = (d: number) => setAt((n) => {
+    const z = Math.min(YEAR_ZOOM.length - 1, Math.max(0, n + d));
+    try { localStorage.setItem(key, String(z)); } catch {}
+    return z;
+  });
+  return { at, by, zoom: YEAR_ZOOM[at] };
+}
+
+/** Zoom out and in, for a view drawn at useZoom's size. */
+function ZoomButtons({ z, what }: { z: ReturnType<typeof useZoom>; what: string }) {
+  return (
+    <div className="toolbar-group yr-zoom" role="group" aria-label={`${what} size, ${Math.round(z.zoom * 100)}%`}>
+      <button className="btn" disabled={z.at === 0} onClick={() => z.by(-1)} aria-label="Zoom out" title="Zoom out">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6" /></svg>
+      </button>
+      <button className="btn" disabled={z.at === YEAR_ZOOM.length - 1} onClick={() => z.by(1)} aria-label="Zoom in" title="Zoom in">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6M10.5 7.5v6" /></svg>
+      </button>
+    </div>
+  );
+}
+
 function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder, onTypeOrder, zoom = 1, who }: {
   view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
@@ -1167,14 +1193,9 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
   const ym = picked ?? nowYm;
   // The year starts at the current month until it is moved by hand.
   const [yearPick, setYearPick] = useState<string | null>(null);
-  // How big the year table is drawn: one of YEAR_ZOOM, the middle being the usual size. Kept per device.
-  const [zoomAt, setZoomAt] = useState(2);
-  useEffect(() => { try { const n = Number(localStorage.getItem("money-year-zoom")); if (n >= 0 && n < YEAR_ZOOM.length) setZoomAt(n); } catch {} }, []);
-  const zoomBy = (d: number) => setZoomAt((n) => {
-    const z = Math.min(YEAR_ZOOM.length - 1, Math.max(0, n + d));
-    try { localStorage.setItem("money-year-zoom", String(z)); } catch {}
-    return z;
-  });
+  // How big the year table and the bank pages are drawn, each kept per device.
+  const yearZoom = useZoom("money-year-zoom");
+  const banksZoom = useZoom("money-banks-zoom");
   const yearFrom = yearPick ?? nowYm;
 
   // Whose budget is showing: mine, or one circle's that has a family plan.
@@ -1359,6 +1380,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
         <MonthPicker month={ym} now={nowYm} onPick={(m) => setPicked(m === nowYm ? null : m)} className="heading-pick range-pick" label={`${monthLabel(ym)}, choose a month`}>{stamp(ym, true)}<span className="heading-caret" aria-hidden>▾</span></MonthPicker>
       </h1>
       {ym !== nowYm && <button className="btn btn-sm" onClick={() => setPicked(null)}><span className="yr-wide">This month</span><span className="yr-narrow">Now</span></button>}
+      {tab === "banks" && <ZoomButtons z={banksZoom} what="Banks" />}
     </>
   );
   const yearMid = (
@@ -1372,14 +1394,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
         <MonthPicker month={yearFrom} now={nowYm} onPick={(m) => setYearPick(m === nowYm ? null : m)} className="heading-pick range-pick" label={`${monthLabel(yearFrom)} to ${monthLabel(shiftMonth(yearFrom, 11))}, choose the first month`}>{stamp(yearFrom)}<span aria-hidden>–</span>{stamp(shiftMonth(yearFrom, 11))}<span className="heading-caret" aria-hidden>▾</span></MonthPicker>
       </h1>
       {yearFrom !== nowYm && <button className="btn btn-sm" onClick={() => setYearPick(null)}><span className="yr-wide">This month</span><span className="yr-narrow">Now</span></button>}
-      <div className="toolbar-group yr-zoom" role="group" aria-label={`Table size, ${Math.round(YEAR_ZOOM[zoomAt] * 100)}%`}>
-        <button className="btn" disabled={zoomAt === 0} onClick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6" /></svg>
-        </button>
-        <button className="btn" disabled={zoomAt === YEAR_ZOOM.length - 1} onClick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="10.5" cy="10.5" r="6.5" /><path d="M20 20l-4.8-4.8M7.5 10.5h6M10.5 7.5v6" /></svg>
-        </button>
-      </div>
+      <ZoomButtons z={yearZoom} what="Table" />
     </>
   );
 
@@ -1468,7 +1483,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={YEAR_ZOOM[zoomAt]} who={ctx.userId} onTypeOrder={onTypeOrder}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
                   onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })} />
                 <p className="ins-key yr-key"><span><i className="is-paid" />done</span><span><i className="is-plan" />still to come</span><span><i className="is-spill" />overdue</span></p>
@@ -1478,9 +1493,9 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
             {tab === "items" && <Items view={view} today={todayISO(ctx.tz)} canEdit={canEdit} onOpen={(id) => setPanel({ kind: "item", id })} onNew={() => setPanel({ kind: "item" })} />}
 
             {tab === "banks" && (
-              <>
+              <div className="banks-zoom" style={{ zoom: banksZoom.zoom }}>
                 <Banks ctx={ctx} scope={scope} view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} />
-              </>
+              </div>
             )}
 
             {tab === "insights" && (
