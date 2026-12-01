@@ -1,33 +1,17 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { PlannerCtx } from "./usePlanner";
 import { useDismiss } from "./useDismiss";
+import Personalise from "./Personalise";
 
-// The avatar in the top bar: who is signed in, the theme for this device, and sign out.
+// The avatar in the top bar: who is signed in, how the planner looks on this device, and sign out.
 export default function AccountMenu({ ctx }: { ctx: PlannerCtx }) {
   const { email, supabase, toast } = ctx;
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, useCallback(() => setOpen(false), []));
 
-  // Theme is per device: stored in localStorage and applied as data-theme on <html>.
-  const [theme, setThemeState] = useState("system");
-  useEffect(() => {
-    setThemeState(document.documentElement.dataset.theme ?? "system");
-  }, []);
-  function setTheme(t: string) {
-    setThemeState(t);
-    try {
-      if (t === "system") {
-        localStorage.removeItem("theme");
-        delete document.documentElement.dataset.theme;
-      } else {
-        localStorage.setItem("theme", t);
-        document.documentElement.dataset.theme = t;
-      }
-    } catch {
-      toast("error", "Couldn’t save the theme on this device.");
-    }
-  }
+  // How the planner looks on this device opens in a window of its own (Personalise).
+  const [personal, setPersonal] = useState(false);
 
   const initial = (email ?? "?")[0].toUpperCase();
 
@@ -44,15 +28,10 @@ export default function AccountMenu({ ctx }: { ctx: PlannerCtx }) {
             </span>
           </div>
 
-          {/* Theme as three small skies, echoing the backdrop: pick the one you want to sit under. */}
-          <div className="theme-tiles" role="group" aria-label="Theme on this device">
-            {(["system", "light", "dark"] as const).map((t) => (
-              <button key={t} type="button" className={`theme-tile ${theme === t ? "is-active" : ""}`} aria-pressed={theme === t} onClick={() => setTheme(t)}>
-                <span className={`theme-sky sky-${t}`} aria-hidden />
-                {t === "system" ? "Auto" : t[0].toUpperCase() + t.slice(1)}
-              </button>
-            ))}
-          </div>
+          <button className="account-out account-personal" onClick={() => { setOpen(false); setPersonal(true); }}>
+            <span className="theme-sky sky-system account-personal-sky" aria-hidden />
+            Personalisation
+          </button>
 
           <button className="account-out" onClick={async () => { await supabase.auth.signOut(); window.location.href = "/login"; }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -62,6 +41,7 @@ export default function AccountMenu({ ctx }: { ctx: PlannerCtx }) {
           </button>
         </div>
       )}
+      {personal && <Personalise onClose={() => setPersonal(false)} onSaved={(t) => toast("ok", t)} />}
     </div>
   );
 }

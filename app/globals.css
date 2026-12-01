@@ -223,7 +223,6 @@ button.avatar:hover { background: var(--accent-hover); }
 /* The whole address, wrapped rather than cut: this is where you check which account you are in. */
 .account-email { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
 /* Theme tiles: a miniature of the sky each theme gives you. */
-.theme-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 4px; border-block: 1px solid var(--line); }
 .theme-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 4px 6px; border: 0; border-radius: 14px; background: none; font-size: 12px; color: var(--ink-2); cursor: pointer; }
 .theme-tile:hover { background: var(--surface-2); }
 .theme-tile.is-active { color: var(--ink); font-weight: 600; }
@@ -239,6 +238,9 @@ button.avatar:hover { background: var(--accent-hover); }
   background: radial-gradient(circle at 26% 44%, #ffb347 0 4.5px, transparent 5.5px), radial-gradient(circle at 76% 44%, #e9e6dc 0 4px, transparent 5px),
     linear-gradient(115deg, #dce5fb 0 50%, #12122a 50%);
 }
+/* The menu's way into Personalisation: a small Auto sky beside the word. */
+.account-personal { border-top: 1px solid var(--line); border-radius: 0; margin-top: 8px; padding-top: 12px; }
+.account-personal-sky { width: 28px; height: 18px; border-radius: 6px; flex-shrink: 0; }
 .account-out { display: flex; align-items: center; gap: 10px; margin-top: 2px; padding: 10px; border: 0; border-radius: 14px; background: none; color: var(--ink-2); cursor: pointer; text-align: left; }
 .account-out:hover, .account-out:focus-visible { background: var(--surface-2); color: var(--ink); }
 
@@ -1709,3 +1711,42 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 }
 .item-timeline.is-collapsed .tl, .item-timeline.is-collapsed .tl-foot { display: none; }
 .item-timeline.is-collapsed .tl-head { margin-bottom: 0; padding-bottom: 0; }
+
+/* ---------- Personalisation ---------- */
+/* A window over a barely dimmed page, so the backdrop the dial previews stays in view around it. */
+.personal {
+  width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; box-shadow: var(--shadow);
+  animation: add-menu-in .18s cubic-bezier(.16, 1, .3, 1);
+}
+.personal::backdrop { background: rgb(0 0 0 / .12); }
+.personal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 20px; }
+.personal-head h2 { font-size: 18px; }
+.personal-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 14px 14px; border-bottom: 1px solid var(--line); }
+.personal-modes .theme-tile { padding: 6px 4px 8px; }
+.theme-tile-label { font-size: 13px; }
+.theme-tile-hint { font-size: 11px; line-height: 1.25; color: var(--muted); font-weight: 400; text-align: center; }
+.personal-modes .theme-tile[aria-checked="true"] .theme-sky { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.personal-dial-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 20px 20px; }
+.personal-lead { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
+/* The day as a dial: midnight at the bottom, sunrise on the left, noon at the top, sunset on the right. The ring is the
+   sky's colour at each hour; the knob is the sun by day and the moon by night. Drag it, or use the arrow keys. */
+.sky-dial { position: relative; display: grid; place-items: center; flex-shrink: 0; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.sky-dial:active { cursor: grabbing; }
+.sky-dial:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.sky-dial-ring { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 28px), #000 calc(100% - 27px)); mask: radial-gradient(circle closest-side, transparent calc(100% - 28px), #000 calc(100% - 27px)); box-shadow: inset 0 0 0 1px var(--line-2); }
+.sky-dial-tick { position: absolute; left: 50%; top: 50%; width: 44px; margin: -7px 0 0 -22px; font-size: 10px; line-height: 14px; text-align: center; color: var(--muted); pointer-events: none; }
+.sky-dial-face { position: absolute; inset: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08), 0 6px 20px rgb(0 0 0 / .18); transition: background .2s; pointer-events: none; }
+.sky-dial-face.is-day { color: #1b1f33; }
+.sky-dial-face.is-night { color: #f1efe8; }
+.sky-dial-face small { font-size: 10px; font-weight: 600; letter-spacing: .04em; opacity: .7; }
+.sky-dial-face strong { font-size: 22px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.sky-dial-face span { font-size: 11px; opacity: .8; }
+.sky-dial-knob { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none; }
+.sky-dial-knob.is-sun { background: #ffb347; box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 0 18px 4px rgb(255 179 71 / .65); }
+.sky-dial-knob.is-moon { background: radial-gradient(circle at 65% 40%, transparent 0 6px, #e9e6dc 6.5px); box-shadow: 0 0 0 3px rgb(255 255 255 / .55), 0 0 14px 2px rgb(233 230 220 / .35); }
+.personal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+@media (max-width: 420px) {
+  .personal-modes { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .personal, .sky-dial-face { animation: none; transition: none; } }
