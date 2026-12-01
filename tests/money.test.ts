@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
+import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
 import { byPlace, movedTo, oneAName } from "@/lib/money";
 
 const item = (over: Partial<MoneyItem>): MoneyItem => ({
@@ -69,6 +69,15 @@ describe("a month's lines and totals", () => {
   it("shows what a bank holds after the month's unpaid items", () => {
     expect(bankPosition({ id: "b1", balance: 5000 }, lines)).toEqual({ incomeDue: 90000, expenseDue: 1500, after: 93500 });
     expect(bankPosition({ id: "b2", balance: 100 }, lines).after).toBe(100); // its only expense is skipped
+  });
+  it("lists a bank's month in date order, with what it holds after each item", () => {
+    const rows = bankLedger({ id: "b1", balance: 5000 }, lines);
+    // Salary and milk both start the 1st: money in comes first. Wifi is paid, so it is already in the balance.
+    expect(rows.map((r) => [r.line.item.id, r.date, r.amount, r.balance])).toEqual([
+      ["pay", "2026-11-01", 90000, 95000], ["milk", "2026-11-01", -1500, 93500], ["wifi", "2026-11-15", 0, 93500],
+    ]);
+    expect(rows.at(-1)!.balance).toBe(bankPosition({ id: "b1", balance: 5000 }, lines).after);
+    expect(bankLedger({ id: "b2", balance: 100 }, lines).map((r) => r.balance)).toEqual([100]); // skipped moves nothing
   });
 });
 

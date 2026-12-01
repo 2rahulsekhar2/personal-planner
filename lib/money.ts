@@ -420,6 +420,30 @@ export function bankPosition(bank: Pick<Bank, "id" | "balance">, lines: Line[]) 
   return { incomeDue, expenseDue, after: round2(Number(bank.balance) + incomeDue - expenseDue) };
 }
 
+export interface LedgerRow {
+  line: Line;
+  date: string; // the first date it falls due in the month
+  amount: number; // + coming in, − going out; 0 when paid, received or skipped (already in the balance, or not happening)
+  balance: number; // what the bank holds once this row is through
+}
+/**
+ * A bank's month as a passbook page: from the balance entered, each of its items in date order (money in before
+ * money out on the same day), with what the bank holds after each. Paid, received and skipped items are listed
+ * but move nothing. The last balance is bankPosition's `after`.
+ */
+export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): LedgerRow[] {
+  let balance = Number(bank.balance);
+  return lines
+    .filter((l) => l.item.bank_id === bank.id)
+    .map((l) => ({ l, date: l.dates[0] ?? "" }))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.l.item.kind === b.l.item.kind ? 0 : a.l.item.kind === "income" ? -1 : 1))
+    .map(({ l, date }) => {
+      const amount = l.paid || l.skipped ? 0 : round2(l.item.kind === "income" ? expected(l) : -expected(l));
+      balance = round2(balance + amount);
+      return { line: l, date, amount, balance };
+    });
+}
+
 /** What falls due on one day: lines with a single date in the month. A daily or weekly item is a month's running total, not a bill for a day. */
 export const linesDueOn = (lines: Line[], date: string) => lines.filter((l) => !l.skipped && l.dates.length === 1 && l.dates[0] === date);
 

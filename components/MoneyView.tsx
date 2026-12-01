@@ -10,7 +10,7 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankPosition, byPerson, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankPosition, byPerson, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -600,80 +600,91 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
 }
 
 /**
- * The month for each bank, drawn. On top, a jar a bank: how full it is against the fullest, with the unpaid bills
- * hatched off the top. Pressing a jar shows that bank alone. Each bank then has a small bridge from what it holds
- * now, up by what is still to come, down by the bills, to what is left; its bills are a row of dots that opens.
+ * The month for each bank, written out like a passbook. On top, one row a bank: what it holds now, what comes in and
+ * goes out this month, and what that leaves. Then a page a bank: the balance entered, each of its items in date order
+ * with what the bank holds after it, and the gap at the end. Paid items stay listed, struck through: they are in the
+ * balance already. A balance that dips below zero part-way through shows in red on the row where it happens.
  */
 function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view: MoneyCtx; lines: Line[]; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void; onSetup: () => void }) {
-  const [pick, setPick] = useState<string | null>(null);
-  const [open, setOpen] = useState<string[]>([]); // banks whose bills are listed
-  const banks = view.banks.filter((b) => !b.archived_at).map((b) => {
-    const pos = bankPosition(b, lines);
-    const balance = Number(b.balance);
-    return { b, pos, balance, tone: TONES[view.banks.indexOf(b) % TONES.length], short: pos.after < 0, holds: Math.max(balance, 0) + pos.incomeDue, out: lines.filter((l) => l.item.bank_id === b.id && l.item.kind === "expense") };
-  });
-  const fullest = Math.max(...banks.map((x) => x.holds), 1);
-  const left = banks.reduce((n, x) => n + x.pos.after, 0);
+  const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
+    b, pos: bankPosition(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
+  }));
+  const sum = (f: (x: (typeof banks)[number]) => number) => banks.reduce((n, x) => n + f(x), 0);
+  const left = sum((x) => x.pos.after);
   const stray = lines.filter((l) => !l.item.bank_id);
   if (!banks.length && !stray.length) return <p className="empty card">No banks yet. {canEdit && <button className="link" onClick={onSetup}>Add one in Setup</button>}</p>;
-  const shown = banks.filter((x) => !pick || x.b.id === pick);
+  const signed = (n: number) => `${n < 0 ? "− " : ""}${inr(Math.abs(n))}`;
+  const jump = (id: string) => document.getElementById(`bank-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <>
       {banks.length > 0 && (
-        <section className={`card jars-card ${left < 0 ? "is-short" : ""}`}>
-          <p className="sum-left"><strong>{left < 0 ? "− " : ""}{inr(Math.abs(left))}</strong> {left < 0 ? "short" : "left"}</p>
-          <div className="jars" role="group" aria-label="Banks">
-            {banks.map(({ b, pos, tone, short, holds }) => (
-              <button key={b.id} className={`jar-pick act-${tone} ${pick === b.id ? "is-picked" : ""} ${pick && pick !== b.id ? "is-dim" : ""} ${short ? "is-short" : ""}`} aria-pressed={pick === b.id} aria-label={`${b.name}: ${short ? `short by ${inr(-pos.after)}` : `${inr(pos.after)} left`} after ${inr(pos.expenseDue)} of bills`} onClick={() => setPick(pick === b.id ? null : b.id)}>
-                {/* The jar's contents are what the bank holds and expects; the hatched top is what the bills take. */}
-                <span className="jar" aria-hidden>
-                  <span className="jar-out" style={{ height: `${(Math.min(pos.expenseDue, holds) / fullest) * 100}%` }} />
-                  <span className="jar-keep" style={{ height: `${(Math.max(pos.after, 0) / fullest) * 100}%` }} />
-                </span>
-                <span className="jar-name" aria-hidden>{b.name}</span>
-                <strong aria-hidden>{short ? "− " : ""}{inr(Math.abs(pos.after))}</strong>
-              </button>
-            ))}
-          </div>
+        <section className={`card ledger-sum ${left < 0 ? "is-short" : ""}`}>
+          <p className="sum-left"><strong>{signed(left)}</strong> {left < 0 ? "short at month end" : "left at month end"}</p>
+          <table className="ledger-table">
+            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th></tr></thead>
+            <tbody>
+              {banks.map(({ b, pos, balance, tone }) => (
+                <tr key={b.id} className={pos.after < 0 ? "is-short" : ""}>
+                  <th scope="row"><button className="ledger-jump" onClick={() => jump(b.id)}><span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>{b.name}</button></th>
+                  <td>{signed(balance)}</td>
+                  <td className="is-in">{pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "–"}</td>
+                  <td className="is-out">{pos.expenseDue ? `− ${inr(pos.expenseDue)}` : "–"}</td>
+                  <td className="is-left">{signed(pos.after)}</td>
+                </tr>
+              ))}
+            </tbody>
+            {banks.length > 1 && (
+              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td></tr></tfoot>
+            )}
+          </table>
         </section>
       )}
       <div className="bank-grid">
-      {shown.map(({ b, pos, balance, tone, short, out }) => {
-        const top = Math.max(balance + pos.incomeDue, pos.expenseDue, 1);
-        const h = (n: number) => `${Math.max(0, (n / top) * 100)}%`;
-        const listed = open.includes(b.id);
-        const paid = out.filter((l) => l.paid).length;
-        const note = `${b.balance_at ? `Balance as of ${DateTime.fromISO(b.balance_at).toFormat("d LLL")}` : "No balance yet"}${who(b) ? `, by ${who(b)}` : ""}`;
+      {banks.map(({ b, pos, balance, rows, tone }) => {
+        const short = pos.after < 0;
+        const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
         return (
-          <section key={b.id} className={`card bank act-${tone} ${short ? "is-short" : ""}`}>
+          <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone} ${short ? "is-short" : ""}`}>
             <div className="bank-head">
               <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
               <h2>{b.name}</h2>
-              <span className="bank-date" title={note} aria-label={note}>{b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : "—"}</span>
             </div>
-            {/* A bridge across the month: now, up by what is to come, down by the bills, and what that leaves. */}
-            <ol className="bridge" aria-label={`${inr(balance)} now, ${inr(pos.incomeDue)} still to come, ${inr(pos.expenseDue)} still to pay, ${short ? `short by ${inr(-pos.after)}` : `${inr(pos.after)} left`}`}>
-              <li className="is-now"><span className="bridge-col"><i style={{ height: h(balance) }} /></span><span className="bridge-mark" aria-hidden>●</span><strong>{inr(balance)}</strong></li>
-              {pos.incomeDue > 0 && <li className="is-in"><span className="bridge-col"><i style={{ height: h(pos.incomeDue), bottom: h(Math.max(balance, 0)) }} /></span><span className="bridge-mark" aria-hidden>↓</span><strong>{inr(pos.incomeDue)}</strong></li>}
-              {pos.expenseDue > 0 && <li className="is-out"><span className="bridge-col"><i style={{ height: h(Math.min(pos.expenseDue, top)), bottom: h(Math.max(pos.after, 0)) }} /></span><span className="bridge-mark" aria-hidden>↑</span><strong>{inr(pos.expenseDue)}</strong></li>}
-              <li className="is-left"><span className="bridge-col"><i style={{ height: short ? "3px" : h(pos.after) }} /></span><span className="bridge-mark" aria-hidden>=</span><strong>{short ? "− " : ""}{inr(Math.abs(pos.after))}</strong></li>
+            <ol className="ledger" aria-label={`${b.name} this month`}>
+              <li className="ledger-row is-open">
+                <span className="ledger-what">{asOf ? `Balance on ${asOf}` : "No balance entered yet"}{who(b) ? <span className="muted">, by {who(b)}</span> : null}</span>
+                <span className="ledger-amt" />
+                <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
+              </li>
+              {rows.length === 0 && <li className="ledger-row is-none"><span className="ledger-what muted">Nothing comes in or goes out this month.</span></li>}
+              {rows.map(({ line: l, balance: after }) => {
+                const verb = l.item.kind === "expense" ? "paid" : "received";
+                const settled = l.paid || l.skipped;
+                return (
+                  <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
+                    <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
+                      {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                    </button>
+                    <button className="ledger-what" onClick={() => onOpen(l)}>
+                      <span className="ledger-name">{l.item.name}</span>
+                      <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
+                    </button>
+                    <span className="ledger-amt">{l.item.kind === "income" ? "+ " : "− "}{inr(expected(l))}</span>
+                    {/* A settled item moves nothing: the balance entered already has it, or it is not happening. */}
+                    <span className={`ledger-bal ${settled ? "is-same" : ""} ${after < 0 ? "is-neg" : ""}`} aria-label={settled ? "Balance unchanged" : `Balance then ${signed(after)}`}>{settled ? "" : signed(after)}</span>
+                  </li>
+                );
+              })}
+              <li className="ledger-row is-close">
+                <span className="ledger-what">{short ? "Short at month end" : "Left at month end"}</span>
+                <span className="ledger-amt muted">{[pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "", pos.expenseDue ? `− ${inr(pos.expenseDue)}` : ""].filter(Boolean).join(" ")}</span>
+                <span className="ledger-bal">{signed(pos.after)}</span>
+              </li>
             </ol>
-            {out.length > 0 && (
-              <>
-                {/* A dot a bill, filled once it is paid. Pressing the row lists them. */}
-                <button className="bank-bills" aria-expanded={listed} aria-label={`${paid} of ${out.length} bills paid. ${listed ? "Hide" : "Show"} them`} onClick={() => setOpen(listed ? open.filter((x) => x !== b.id) : [...open, b.id])}>
-                  <span className="bank-dots" aria-hidden>{out.map((l) => <i key={l.item.id} className={l.paid ? "is-paid" : l.skipped ? "is-skipped" : ""} />)}</span>
-                  <span className="bank-count" aria-hidden>{paid}/{out.length}</span>
-                  <svg className="money-group-fold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9.500l6 6 6-6" /></svg>
-                </button>
-                {listed && <Lines flat lines={out} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />}
-              </>
-            )}
           </section>
         );
       })}
-      {!pick && stray.length > 0 && (
+      {stray.length > 0 && (
         <section className="card bank">
           <div className="bank-head"><span className="kit-mono is-none" aria-hidden>?</span><h2>No bank chosen</h2></div>
           <Lines flat lines={stray} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />

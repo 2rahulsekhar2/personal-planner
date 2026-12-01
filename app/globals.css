@@ -1118,51 +1118,65 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .money-amt span { font-size: 12px; color: var(--muted); }
 .task-row.is-skipped { opacity: .55; }
 .task-row.is-skipped .money-amt strong { text-decoration: line-through; }
-/* A bank's month in one picture: the figure it ends on, then a bar of what it holds and expects with the unpaid
-   bills struck off the end, then the bills themselves. */
-.bank { display: flex; flex-direction: column; gap: 10px; font-variant-numeric: tabular-nums; }
+/* A bank's month as a passbook page: the balance entered, each item in date order with what the bank holds after it,
+   and a double rule over what the month ends on. Amounts and balances sit in right-aligned columns of even digits. */
+.bank { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
 .bank-head { display: flex; align-items: center; gap: 8px; }
 .bank-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bank-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .kit-mono.is-none { background: none; border: 1.5px dashed var(--line-2); color: var(--muted); }
-/* The jars on top: a bank each, as full as it is against the fullest, the unpaid bills hatched off the top. */
-.jars-card { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
-.jars-card.is-short .sum-left, .jars-card.is-short .sum-left strong { color: var(--danger); }
-.jars { display: flex; gap: 6px; overflow-x: auto; margin: 0 -6px; padding: 4px 6px 2px; }
-.jar-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 0 84px; max-width: 132px; padding: 8px 4px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; transition: opacity .15s ease; }
-.jar-pick:hover, .jar-pick.is-picked { background: var(--surface-2); }
-.jar-pick.is-dim { opacity: .4; }
-.jar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 46px; height: 76px; margin-bottom: 6px; border: 2px solid color-mix(in srgb, var(--a-bg) 70%, var(--line-2)); border-top-width: 0; border-radius: 4px 4px 14px 14px; overflow: hidden; background: color-mix(in srgb, var(--a-bg) 10%, transparent); }
-.jar::before { content: ""; position: absolute; top: 0; left: -2px; right: -2px; height: 2px; background: color-mix(in srgb, var(--a-bg) 70%, var(--line-2)); }
-.jar-keep { background: var(--a-bg); transition: height .25s ease; }
-.jar-out { background: repeating-linear-gradient(-45deg, var(--a-bg) 0 3px, transparent 3px 6px); opacity: .7; transition: height .25s ease; }
-.jar-pick.is-short .jar { border-color: var(--danger); background: var(--danger-soft); }
-.jar-pick.is-short .jar::before { background: var(--danger); }
-.jar-pick.is-short .jar-out { background: repeating-linear-gradient(-45deg, var(--danger) 0 3px, transparent 3px 6px); }
-.jar-pick.is-short strong { color: var(--danger); }
-.jar-name { max-width: 100%; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jar-pick strong { font-size: 13px; }
-/* A bank's month as a bridge: columns that step from now, up by what comes, down by the bills, to what is left. */
-.bridge { list-style: none; margin: 4px 0 0; padding: 0; display: flex; gap: 8px; }
-.bridge li { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.bridge-col { position: relative; width: 100%; height: 72px; margin-bottom: 4px; border-bottom: 1px solid var(--line-2); }
-.bridge-col i { position: absolute; left: 12%; right: 12%; bottom: 0; min-height: 2px; border-radius: 5px 5px 0 0; }
-.bridge .is-now i { background: color-mix(in srgb, var(--a-bg, var(--accent)) 55%, transparent); }
-.bridge .is-in i { background: var(--ok); border-radius: 5px; }
-.bridge .is-out i { background: repeating-linear-gradient(-45deg, var(--ink-2) 0 3px, transparent 3px 6px); border-radius: 5px; }
-.bridge .is-left i { background: var(--a-bg, var(--accent)); }
-.bank.is-short .bridge .is-out i { background: repeating-linear-gradient(-45deg, var(--danger) 0 3px, transparent 3px 6px); }
-.bank.is-short .bridge .is-left i { background: var(--danger); }
-.bank.is-short .bridge .is-left strong { color: var(--danger); }
-.bridge-mark { font-size: 11px; line-height: 1; color: var(--muted); }
-.bridge .is-in .bridge-mark { color: var(--ok); }
-.bridge strong { max-width: 100%; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bridge .is-left strong { font-size: 15px; }
-.bank-bills { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 4px; padding: 12px 0 2px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; cursor: pointer; }
-.bank-bills .bank-dots { flex: 1; margin: 0; padding: 0; border: 0; }
-.bank-count { font-size: 12px; color: var(--muted); }
-.bank-bills[aria-expanded="true"] .money-group-fold { rotate: 180deg; }
-@media (prefers-reduced-motion: reduce) { .jar-keep, .jar-out, .jar-pick { transition: none; } }
+.ledger { list-style: none; margin: 0; padding: 0; }
+.ledger-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(88px, auto); align-items: center; column-gap: 12px; min-height: 46px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ledger-row.is-open > .ledger-what, .ledger-row.is-close > .ledger-what, .ledger-row.is-none > .ledger-what { grid-column: 1 / 3; }
+.ledger-row.is-open { border-top: 0; min-height: 38px; }
+.ledger-row.is-open .ledger-what { font-size: 13px; color: var(--ink-2); }
+.ledger-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.ledger-what { cursor: pointer; }
+button.ledger-what:hover .ledger-name { color: var(--accent-text); }
+.ledger-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-when { font-size: 12px; color: var(--muted); }
+.ledger-amt { text-align: right; white-space: nowrap; color: var(--ink-2); }
+.ledger-row.is-income .ledger-amt { color: var(--ok); }
+.ledger-bal { text-align: right; white-space: nowrap; font-weight: 600; }
+.ledger-bal.is-neg { color: var(--danger); }
+.ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name, .ledger-row.is-done .ledger-amt, .ledger-row.is-skipped .ledger-amt { color: var(--muted); text-decoration: line-through; }
+/* The month's end, under a double rule: the figure the page is for. */
+.ledger-row.is-close { margin-top: 2px; border-top: 3px double var(--line-2); }
+.ledger-row.is-close .ledger-what { font-weight: 600; }
+.ledger-row.is-close .ledger-amt { font-size: 12px; }
+.ledger-row.is-close .ledger-bal { font-size: 19px; letter-spacing: -.01em; }
+.bank.is-short .ledger-row.is-close .ledger-what, .bank.is-short .ledger-row.is-close .ledger-bal { color: var(--danger); }
+/* On top, the banks side by side as a statement summary; a bank's name jumps to its page. */
+.ledger-sum { overflow-x: auto; font-variant-numeric: tabular-nums; }
+.ledger-sum.is-short .sum-left, .ledger-sum.is-short .sum-left strong { color: var(--danger); }
+.ledger-table { width: 100%; min-width: 520px; margin-top: 10px; border-collapse: collapse; }
+.ledger-table th, .ledger-table td { padding: 9px 0 9px 16px; text-align: right; white-space: nowrap; }
+.ledger-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.ledger-table thead th { padding-top: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.ledger-table tbody tr { border-top: 1px solid var(--line); }
+.ledger-table tbody th { font-weight: 500; }
+.ledger-table .is-in { color: var(--ok); }
+.ledger-table .is-out { color: var(--ink-2); }
+.ledger-table .is-left { font-weight: 700; }
+.ledger-table tr.is-short .is-left { color: var(--danger); }
+.ledger-table tfoot tr { border-top: 3px double var(--line-2); }
+.ledger-table tfoot th { font-weight: 600; }
+.ledger-sum.is-short tfoot .is-left { color: var(--danger); }
+.ledger-jump { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ledger-jump:hover { color: var(--accent-text); }
+.ledger-jump .kit-mono { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+.bank { scroll-margin-top: 80px; }
+/* A phone has no room for two figure columns beside a name: the balance sits over the item's amount. */
+@media (max-width: 599px) {
+  .ledger-row { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "c w b" "c w a"; column-gap: 10px; }
+  .ledger-row > .task-check { grid-area: c; }
+  .ledger-row > .ledger-what { grid-area: w; }
+  .ledger-row > .ledger-bal { grid-area: b; }
+  .ledger-row > .ledger-amt { grid-area: a; font-size: 12px; }
+  .ledger-row.is-open > .ledger-what, .ledger-row.is-close > .ledger-what, .ledger-row.is-none > .ledger-what { grid-area: 1 / 1 / 3 / 3; }
+  /* The summary keeps each bank and what it ends on; its page below has the rest. */
+  .ledger-table { min-width: 0; }
+  .ledger-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
+}
 .bank-dots { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 -4px; padding-top: 12px; border-top: 1px solid var(--line); }
 .bank-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink-2); }
 .bank-dots i.is-paid { background: var(--ok); border-color: var(--ok); }
