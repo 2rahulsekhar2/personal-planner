@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import DayPicker from "./DayPicker";
 import SlotMenu, { type Slot } from "./SlotMenu";
@@ -71,8 +71,24 @@ export default function HoursView({
 
   // Today opens at the hour it is now.
   const listRef = useRef<HTMLOListElement>(null);
+  // On a tablet or computer the day fits the window: the list takes the height left under the heading and its hours
+  // share it. A phone scrolls as usual.
+  const [fitH, setFitH] = useState<number | null>(null);
+  const hasAnyTime = anyTime.length > 0, hasScope = !!scopeBar;
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = listRef.current, content = el?.closest(".content");
+      if (!el || !content || !matchMedia("(min-width: 768px)").matches) return setFitH(null);
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const reserved = parseFloat(getComputedStyle(content).paddingBottom) + 6; // the content padding, plus a little air
+      setFitH(Math.max(320, Math.floor(window.innerHeight - top - reserved)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [hasAnyTime, hasScope]);
   useEffect(() => {
-    if (day === today) listRef.current?.querySelector(".hour-row.is-now")?.scrollIntoView({ block: "center" });
+    if (day === today) listRef.current?.querySelector(".hour-row.is-now")?.scrollIntoView({ block: "nearest" });
   }, [day, today]);
 
   const clock = (h: number) => DateTime.fromObject({ hour: h }).toFormat("h a");
@@ -118,7 +134,7 @@ export default function HoursView({
         </div>
       )}
 
-      <ol className="hours-list" ref={listRef} aria-label="Hours">
+      <ol className={`hours-list ${fitH ? "is-fit" : ""}`} style={fitH ? { height: fitH } : undefined} ref={listRef} aria-label="Hours">
         {fold("before")}
         {shown.map((x) => {
           const empty = !x.runs.length && !x.due.length && !x.pings.length;

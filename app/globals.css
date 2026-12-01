@@ -502,6 +502,14 @@ button.avatar:hover { background: var(--accent-hover); }
 .hour-row { display: grid; grid-template-columns: 60px 10px 1fr; min-height: var(--hour-px); border-top: 1px solid var(--line); scroll-margin: 96px 0; }
 .hour-row:first-child { border-top: 0; }
 .hour-row.is-empty { min-height: 40px; }
+/* Fitted to the window: every hour shares the height, an empty one giving way first; a busy day that will not fit
+   scrolls inside the list, never the page. */
+.hours-list.is-fit { display: flex; flex-direction: column; overflow-y: auto; }
+.hours-list.is-fit > .hour-row { flex: 1 1 0; min-height: 22px; }
+.hours-list.is-fit > .hour-row:not(.is-empty) { flex: 1 0 auto; }
+.hours-list.is-fit > .hour-fold { flex: none; }
+.hours-list.is-fit > .hour-row:last-child .hour-runs { margin-bottom: 0; } /* its 1px overlap would scroll the list */
+.hours-list.is-fit .hour-mark { padding-top: 4px; }
 .hour-mark { position: relative; padding: 6px 14px 0 0; text-align: right; font-size: 12px; line-height: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hour-mark::after { content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px; background: var(--line); }
 .hour-row.is-past .hour-mark time { opacity: .6; }
