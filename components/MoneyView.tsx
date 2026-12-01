@@ -15,7 +15,7 @@ import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
 type Tab = "month" | "year" | "items" | "banks" | "insights" | "setup";
-const TABS: { value: Tab; label: string }[] = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "items", label: "Items" }, { value: "banks", label: "Banks" }, { value: "insights", label: "Insights" }, { value: "setup", label: "Setup" }];
+const TABS: { value: Tab; label: string }[] = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "banks", label: "Banks" }, { value: "items", label: "Items" }, { value: "insights", label: "Insights" }, { value: "setup", label: "Setup" }];
 // `again`: a rejected request, opened to be changed and sent once more.
 // `date`: the first date a new item starts with. `ym`: the month of the line, when it is not the month on show.
 type PanelState = { kind: "item"; id?: string; as?: MoneyKind; again?: Proposal; date?: string } | { kind: "line"; id: string; ym?: string } | null;
