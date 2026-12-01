@@ -1722,12 +1722,16 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .personal::backdrop { background: rgb(0 0 0 / .12); }
 .personal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 20px; }
 .personal-head h2 { font-size: 18px; }
-.personal-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 14px 14px; border-bottom: 1px solid var(--line); }
+.personal-sub { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.personal-sub span { font-size: 12px; font-weight: 400; color: var(--muted); }
+.personal-head + .personal-sub { padding: 4px 20px 6px; }
+.personal-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 14px 14px; border-bottom: 1px solid var(--line); }
+.personal-dial-wrap .personal-sub { align-self: stretch; }
 .personal-modes .theme-tile { padding: 6px 4px 8px; }
 .theme-tile-label { font-size: 13px; }
 .theme-tile-hint { font-size: 11px; line-height: 1.25; color: var(--muted); font-weight: 400; text-align: center; }
 .personal-modes .theme-tile[aria-checked="true"] .theme-sky { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.personal-dial-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 20px 20px; }
+.personal-dial-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 20px 20px; }
 .personal-lead { margin: 0; font-size: 13px; color: var(--ink-2); text-align: center; }
 /* The day as a dial: midnight at the bottom, sunrise on the left, noon at the top, sunset on the right. The ring is the
    sky's colour at each hour; the knob is the sun by day and the moon by night. Drag it, or use the arrow keys. */
@@ -1746,7 +1750,4 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .sky-dial-knob.is-sun { background: #ffb347; box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 0 18px 4px rgb(255 179 71 / .65); }
 .sky-dial-knob.is-moon { background: radial-gradient(circle at 65% 40%, transparent 0 6px, #e9e6dc 6.5px); box-shadow: 0 0 0 3px rgb(255 255 255 / .55), 0 0 14px 2px rgb(233 230 220 / .35); }
 .personal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-@media (max-width: 420px) {
-  .personal-modes { grid-template-columns: repeat(2, 1fr); }
-}
 @media (prefers-reduced-motion: reduce) { .personal, .sky-dial-face { animation: none; transition: none; } }

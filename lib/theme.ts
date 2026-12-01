@@ -1,10 +1,10 @@
-// The look of the planner on this device, kept in localStorage:
-//   auto:  light while the sun is up (6 AM to 6 PM), dark after; the sky keeps the real time.
-//   light, dark: that theme always; the sky keeps the real time.
-//   fixed: the sky held at one hour of the day, and the theme that hour gives.
+// The look of the planner on this device: two settings, kept apart in localStorage.
+//   The theme of the page itself (cards, text, buttons), "theme":
+//     auto:  light while the sun is up (6 AM to 6 PM), dark after.   light, dark: that theme always.
+//   The background sky, "sky-hour": absent, it keeps the real time; a number, it is held at that hour.
 // app/layout.tsx applies the same rule before first paint, so the page never flashes the wrong theme.
 
-export type ThemeMode = "auto" | "light" | "dark" | "fixed";
+export type ThemeMode = "auto" | "light" | "dark";
 
 /** The theme an hour of the day gives: light while the sun is up. */
 export const themeAt = (hour: number) => (hour >= 6 && hour < 18 ? "light" : "dark");
@@ -59,38 +59,40 @@ export function skyColorAt(hour: number) {
 export const SKY_RING = `conic-gradient(${[...SKY_STOPS.map(([h, c]) => [h < 12 ? h + 24 : h, c] as const), [36, SKY_STOPS.find(([h]) => h === 12)![1]] as const]
   .sort((a, b) => a[0] - b[0]).map(([h, c]) => `${c} ${(h - 12) * 15}deg`).join(", ")})`;
 
-export function readTheme(): { mode: ThemeMode; hour: number } {
+export function readTheme(): { mode: ThemeMode; skyHour: number | null } {
   try {
-    const h = localStorage.getItem("sky-hour");
-    if (h !== null && h !== "" && Number.isFinite(Number(h))) return { mode: "fixed", hour: Number(h) % 24 };
     const t = localStorage.getItem("theme");
-    return { mode: t === "light" || t === "dark" ? t : "auto", hour: 12 };
+    const h = localStorage.getItem("sky-hour");
+    return { mode: t === "light" || t === "dark" ? t : "auto", skyHour: h !== null && h !== "" && Number.isFinite(Number(h)) ? Number(h) % 24 : null };
   } catch {
-    return { mode: "auto", hour: 12 };
+    return { mode: "auto", skyHour: null };
   }
 }
 
-export function saveTheme(mode: ThemeMode, hour = 12) {
-  localStorage.removeItem("sky-hour");
-  localStorage.removeItem("theme");
-  if (mode === "fixed") localStorage.setItem("sky-hour", String(hour));
-  else if (mode !== "auto") localStorage.setItem("theme", mode);
+export function saveTheme(mode: ThemeMode) {
+  if (mode === "auto") localStorage.removeItem("theme");
+  else localStorage.setItem("theme", mode);
+}
+
+/** Holds the background sky at an hour, or (null) lets it keep the real time again. */
+export function saveSkyHour(hour: number | null) {
+  if (hour === null) localStorage.removeItem("sky-hour");
+  else localStorage.setItem("sky-hour", String(hour));
 }
 
 /** Puts the saved look on the page; the sky reads data-sky-hour. Auto is re-applied as the day goes on. */
 export function applyTheme(now = new Date()) {
   const d = document.documentElement;
-  const { mode, hour } = readTheme();
+  const { mode, skyHour } = readTheme();
   delete d.dataset.skyPreview;
-  if (mode === "fixed") d.dataset.skyHour = String(hour);
+  if (skyHour !== null) d.dataset.skyHour = String(skyHour);
   else delete d.dataset.skyHour;
-  d.dataset.theme = mode === "fixed" ? themeAt(hour) : mode === "auto" ? themeAt(now.getHours() + now.getMinutes() / 60) : mode;
+  d.dataset.theme = mode === "auto" ? themeAt(now.getHours() + now.getMinutes() / 60) : mode;
 }
 
-/** Shows an hour on the page without saving it: the dial's preview. */
+/** Shows the background sky at an hour without saving it: the dial's preview. The page's theme stays as it is. */
 export function previewHour(hour: number) {
   const d = document.documentElement;
   d.dataset.skyPreview = "1"; // the sky's minute-by-minute upkeep leaves a preview alone
   d.dataset.skyHour = String(hour);
-  d.dataset.theme = themeAt(hour);
 }
