@@ -10,7 +10,7 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankPosition, byPerson, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankPosition, byPerson, parseAmount, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -605,14 +605,93 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
  * with what the bank holds after it, and the gap at the end. Paid items stay listed, struck through: they are in the
  * balance already. A balance that dips below zero part-way through shows in red on the row where it happens.
  */
-function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view: MoneyCtx; lines: Line[]; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void; onSetup: () => void }) {
+type BankDraft = { id?: string; name: string; balance: string; only?: "balance" };
+const PENCIL = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>;
+
+/**
+ * A bank's own form, opened where it is needed: the balance alone (pressing the figure), or name and balance
+ * (adding a bank, or the pencil by its name, where it can also be archived). A new balance carries today's date.
+ */
+function BankForm({ ctx, view, scope, draft, setDraft, onClose }: { ctx: PlannerCtx; view: MoneyCtx; scope: Circle | null; draft: BankDraft; setDraft: (d: BankDraft) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const was = draft.id ? view.banks.find((b) => b.id === draft.id) : undefined;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const name = draft.name.trim();
+    const balance = parseAmount(draft.balance);
+    if (!name) return setError("Give the bank a name.");
+    if (balance === null) return setError("Enter the balance as a number, like 25,000.");
+    const row = { name, balance, ...(!was || Number(was.balance) !== balance ? { balance_at: todayISO(ctx.tz) } : {}) };
+    setBusy(true);
+    const { error } = was ? await ctx.supabase.from("money_banks").update(row).eq("id", was.id) : await ctx.supabase.from("money_banks").insert(scope ? { ...row, circle_id: scope.id } : row);
+    setBusy(false);
+    if (error) return setError(`Couldn’t save: ${error.message}`);
+    onClose();
+    await view.reload();
+    ctx.toast("ok", was ? (draft.only ? `${name} balance updated` : `${name} saved`) : `${name} added`);
+  }
+  async function archive() {
+    if (!was || busy) return;
+    const { error } = await ctx.supabase.from("money_banks").update({ archived_at: new Date().toISOString() }).eq("id", was.id);
+    if (error) return setError(`Couldn’t archive: ${error.message}`);
+    onClose();
+    await view.reload();
+    ctx.toast("ok", `${was.name} archived. Its items keep it; restore it from the foot of Banks.`);
+  }
+  return (
+    <form className={`bank-form ${draft.only ? "is-balance" : ""}`} onSubmit={save} noValidate>
+      {!draft.only && <label className="field"><span>Bank name</span><input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="HDFC Bank" autoFocus /></label>}
+      <label className="field">
+        <span>{draft.only ? `Balance in ${draft.name} today` : "Balance today"}</span>
+        <input value={draft.balance} onChange={(e) => setDraft({ ...draft, balance: e.target.value })} placeholder="₹" inputMode="decimal" autoFocus={!!draft.only} onFocus={(e) => e.currentTarget.select()} />
+      </label>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      <div className="bank-form-actions">
+        <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? "Saving…" : was ? (draft.only ? "Update balance" : "Save bank") : "Add bank"}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
+        {was && !draft.only && <button type="button" className="btn btn-ghost btn-sm kit-archive" onClick={archive}>Archive</button>}
+      </div>
+    </form>
+  );
+}
+
+function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ctx: PlannerCtx; scope: Circle | null; view: MoneyCtx; lines: Line[]; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void }) {
+  const [draft, setDraft] = useState<BankDraft | null>(null);
+  const close = () => setDraft(null);
+  // A shared bank is changed only by the person who added it.
+  const mine = (b: MoneyCtx["banks"][number]) => canEdit && (!b.user_id || b.user_id === ctx.userId);
+  const archived = view.banks.filter((b) => b.archived_at);
+  const restore = async (b: MoneyCtx["banks"][number]) => {
+    const { error } = await ctx.supabase.from("money_banks").update({ archived_at: null }).eq("id", b.id);
+    if (error) return ctx.toast("error", `Couldn’t restore: ${error.message}`);
+    await view.reload();
+    ctx.toast("ok", `${b.name} restored`);
+  };
+  const form = (d: BankDraft) => <BankForm ctx={ctx} view={view} scope={scope} draft={d} setDraft={setDraft} onClose={close} />;
+  const adding = draft && !draft.id;
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
     b, pos: bankPosition(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
   }));
   const sum = (f: (x: (typeof banks)[number]) => number) => banks.reduce((n, x) => n + f(x), 0);
   const left = sum((x) => x.pos.after);
   const stray = lines.filter((l) => !l.item.bank_id);
-  if (!banks.length && !stray.length) return <p className="empty card">No banks yet. {canEdit && <button className="link" onClick={onSetup}>Add one in Setup</button>}</p>;
+  if (!banks.length) return (
+    <>
+      <section className="card bank-empty">
+        <h2>Your banks</h2>
+        <p className="muted">Add each bank with what it holds today. Its page then shows the month: what comes in, what goes out, and what is left.</p>
+        {canEdit ? form(draft ?? { name: "", balance: "" }) : <p className="muted">None yet.</p>}
+      </section>
+      {stray.length > 0 && (
+        <section className="card bank">
+          <div className="bank-head"><span className="kit-mono is-none" aria-hidden>?</span><h2>No bank chosen</h2></div>
+          <Lines flat lines={stray} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />
+        </section>
+      )}
+    </>
+  );
   const signed = (n: number) => `${n < 0 ? "− " : ""}${inr(Math.abs(n))}`;
   const jump = (id: string) => document.getElementById(`bank-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -620,7 +699,11 @@ function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view:
     <>
       {banks.length > 0 && (
         <section className={`card ledger-sum ${left < 0 ? "is-short" : ""}`}>
-          <p className="sum-left"><strong>{signed(left)}</strong> {left < 0 ? "short at month end" : "left at month end"}</p>
+          <div className="ledger-sum-head">
+            <p className="sum-left"><strong>{signed(left)}</strong> {left < 0 ? "short at month end" : "left at month end"}</p>
+            {canEdit && <button className="btn btn-sm" aria-expanded={!!adding} onClick={() => setDraft(adding ? null : { name: "", balance: "" })}>{adding ? "Cancel" : "+ Add bank"}</button>}
+          </div>
+          {adding && form(draft)}
           <table className="ledger-table">
             <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th></tr></thead>
             <tbody>
@@ -638,6 +721,14 @@ function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view:
               <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td></tr></tfoot>
             )}
           </table>
+          {archived.length > 0 && (
+            <p className="bank-archived">
+              <span className="muted">Archived:</span>
+              {archived.map((b) => mine(b)
+                ? <button key={b.id} className="chip" onClick={() => restore(b)} title={`Bring ${b.name} back`}>{b.name} <span aria-hidden>↺</span><span className="sr-only">, restore</span></button>
+                : <span key={b.id} className="chip">{b.name}</span>)}
+            </p>
+          )}
         </section>
       )}
       <div className="bank-grid">
@@ -649,13 +740,19 @@ function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view:
             <div className="bank-head">
               <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
               <h2>{b.name}</h2>
+              {mine(b) && <button className="icon-btn bank-edit" aria-label={`Edit ${b.name}`} title="Rename or archive" aria-expanded={draft?.id === b.id && !draft.only} onClick={() => setDraft(draft?.id === b.id && !draft.only ? null : { id: b.id, name: b.name, balance: String(Number(b.balance)) })}>{PENCIL}</button>}
             </div>
+            {draft?.id === b.id && !draft.only && form(draft)}
             <ol className="ledger" aria-label={`${b.name} this month`}>
-              <li className="ledger-row is-open">
+              {/* The month starts from what the bank holds. Pressing the figure updates it to today's. */}
+              <li className={`ledger-row is-open ${asOf ? "" : "is-unset"}`}>
                 <span className="ledger-what">{asOf ? `Balance on ${asOf}` : "No balance entered yet"}{who(b) ? <span className="muted">, by {who(b)}</span> : null}</span>
                 <span className="ledger-amt" />
-                <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
+                {mine(b)
+                  ? <button className={`ledger-bal bank-bal-edit ${balance < 0 ? "is-neg" : ""}`} aria-expanded={draft?.id === b.id && !!draft.only} aria-label={asOf ? `${b.name} balance ${signed(balance)}. Update it` : `Enter ${b.name} balance`} onClick={() => setDraft(draft?.id === b.id && draft.only ? null : { id: b.id, name: b.name, balance: asOf ? String(Number(b.balance)) : "", only: "balance" })}>{asOf ? signed(balance) : "Enter balance"}{PENCIL}</button>
+                  : <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>}
               </li>
+              {draft?.id === b.id && draft.only && <li className="ledger-form">{form(draft)}</li>}
               {rows.length === 0 && <li className="ledger-row is-none"><span className="ledger-what muted">Nothing comes in or goes out this month.</span></li>}
               {(["income", "expense"] as const).map((kind) => {
                 const part = rows.filter((r) => r.line.item.kind === kind);
@@ -1347,7 +1444,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "banks" && (
               <>
-                <Banks view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} onSetup={() => setTab("setup")} />
+                <Banks ctx={ctx} scope={scope} view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} />
               </>
             )}
 
