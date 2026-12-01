@@ -32,6 +32,25 @@
 /* Theme follows the system unless Settings stores a choice in data-theme. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+/* Grey sits between the two: slate surfaces lifted well clear of Dark's near-black, near-white ink on them. It takes
+   Dark's status colours (light-dark picks those under color-scheme: dark), which read on slate. */
+:root[data-theme="grey"] {
+  color-scheme: dark;
+  --bg: #34373e;
+  --surface: #42464f;
+  --surface-2: #4c515b;
+  --ink: #f4f4f6;
+  --ink-2: #d4d7de;
+  --muted: #b0b5bf;
+  --line: #535865;
+  --line-2: #6b717d;
+  --accent-soft: #474269;
+  --danger-soft: #553640;
+  --danger-line: #7a4352;
+  --warn-soft: #52492f;
+  --ok-soft: #335142;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 8px 28px rgba(0, 0, 0, 0.22);
+}
 
 /* Activity palette: solid fill, mid-tone edge for swatches, dark ink. Same in both themes. */
 .act-sage  { --a-bg: #a5dda0; --a-bd: #4e9a48; --a-ink: #0e2a0c; }
@@ -234,6 +253,8 @@ button.avatar:hover { background: var(--accent-hover); }
   background: radial-gradient(circle at 30% 40%, #e9e6dc 0 4.5px, transparent 5.5px), radial-gradient(circle at 68% 28%, #fff 0 1px, transparent 1.6px),
     radial-gradient(circle at 80% 62%, #fff 0 .8px, transparent 1.4px), linear-gradient(#0a0c1e, #1c1838);
 }
+/* Grey: an overcast sky, the sun a soft glow through it. */
+.sky-grey { background: radial-gradient(circle at 70% 40%, rgb(255 236 200 / .75) 0 4px, rgb(255 236 200 / .18) 9px, transparent 14px), linear-gradient(#5d626d, #8b909a); }
 .sky-system {
   background: radial-gradient(circle at 26% 44%, #ffb347 0 4.5px, transparent 5.5px), radial-gradient(circle at 76% 44%, #e9e6dc 0 4px, transparent 5px),
     linear-gradient(115deg, #dce5fb 0 50%, #12122a 50%);
@@ -1733,7 +1754,7 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .personal-sub { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
 .personal-sub span { font-size: 12px; font-weight: 400; color: var(--muted); }
 .personal-head + .personal-sub { padding: 4px 20px 6px; }
-.personal-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 14px 14px; border-bottom: 1px solid var(--line); }
+.personal-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 14px 14px; border-bottom: 1px solid var(--line); }
 .personal-dial-wrap .personal-sub { align-self: stretch; }
 .personal-modes .theme-tile { padding: 6px 4px 8px; }
 .theme-tile-label { font-size: 13px; }
@@ -1758,4 +1779,5 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .sky-dial-knob.is-sun { background: #ffb347; box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 0 18px 4px rgb(255 179 71 / .65); }
 .sky-dial-knob.is-moon { background: radial-gradient(circle at 65% 40%, transparent 0 6px, #e9e6dc 6.5px); box-shadow: 0 0 0 3px rgb(255 255 255 / .55), 0 0 14px 2px rgb(233 230 220 / .35); }
 .personal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+@media (max-width: 420px) { .personal-modes { grid-template-columns: repeat(2, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .personal, .sky-dial-face { animation: none; transition: none; } }

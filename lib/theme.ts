@@ -1,10 +1,10 @@
 // The look of the planner on this device: two settings, kept apart in localStorage.
 //   The theme of the page itself (cards, text, buttons), "theme":
-//     auto:  light while the sun is up (6 AM to 6 PM), dark after.   light, dark: that theme always.
+//     auto:  light while the sun is up (6 AM to 6 PM), dark after.   light, grey, dark: that theme always.
 //   The background sky, "sky-hour": absent, it keeps the real time; a number, it is held at that hour.
 // app/layout.tsx applies the same rule before first paint, so the page never flashes the wrong theme.
 
-export type ThemeMode = "auto" | "light" | "dark";
+export type ThemeMode = "auto" | "light" | "grey" | "dark";
 
 /** The theme an hour of the day gives: light while the sun is up. */
 export const themeAt = (hour: number) => (hour >= 6 && hour < 18 ? "light" : "dark");
@@ -70,7 +70,7 @@ export function readTheme(): { mode: ThemeMode; skyHour: number | null } {
   try {
     const t = localStorage.getItem("theme");
     const h = localStorage.getItem("sky-hour");
-    return { mode: t === "light" || t === "dark" ? t : "auto", skyHour: h !== null && h !== "" && Number.isFinite(Number(h)) ? Number(h) % 24 : null };
+    return { mode: t === "light" || t === "grey" || t === "dark" ? t : "auto", skyHour: h !== null && h !== "" && Number.isFinite(Number(h)) ? Number(h) % 24 : null };
   } catch {
     return { mode: "auto", skyHour: null };
   }

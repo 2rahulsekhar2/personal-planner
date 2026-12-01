@@ -28,8 +28,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Apply the saved look before first paint to avoid a flash. The same rule as applyTheme in lib/theme.ts: the
-            page's theme is light or dark as chosen, else light while the sun is up; the sky may be held at an hour. */}
-        <script dangerouslySetInnerHTML={{ __html: `try{var d=document.documentElement,h=localStorage.getItem("sky-hour"),t=localStorage.getItem("theme"),n=new Date(),x=n.getHours()+n.getMinutes()/60;if(h!==null&&h!==""&&isFinite(+h))d.dataset.skyHour=+h%24;d.dataset.theme=t==="light"||t==="dark"?t:x>=6&&x<18?"light":"dark"}catch(e){}` }} />
+            page's theme is light, grey or dark as chosen, else light while the sun is up; the sky may be held at an hour. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{var d=document.documentElement,h=localStorage.getItem("sky-hour"),t=localStorage.getItem("theme"),n=new Date(),x=n.getHours()+n.getMinutes()/60;if(h!==null&&h!==""&&isFinite(+h))d.dataset.skyHour=+h%24;d.dataset.theme=t==="light"||t==="grey"||t==="dark"?t:x>=6&&x<18?"light":"dark"}catch(e){}` }} />
       </head>
       <body><Sky />{children}</body>
     </html>

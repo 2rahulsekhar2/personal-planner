@@ -8,12 +8,13 @@ const KNOB_R = DIAL / 2 - 14; // the knob rides the middle of the ring
 const MODES: { mode: ThemeMode; label: string; hint: string }[] = [
   { mode: "auto", label: "Auto", hint: "Light by day, dark by night" },
   { mode: "light", label: "Light", hint: "Always light" },
+  { mode: "grey", label: "Grey", hint: "Between the two" },
   { mode: "dark", label: "Dark", hint: "Always dark" },
 ];
 
 /**
  * How the planner looks on this device, in two parts.
- *   Theme: the page itself (cards, text, buttons) in Auto, Light or Dark.
+ *   Theme: the page itself (cards, text, buttons) in Auto, Light, Grey or Dark.
  *   Background: the sky behind it. It keeps the real time, or is held at an hour turned on the dial. The dial is the
  *   day: midnight at the bottom, sunrise on the left, noon at the top, sunset on the right, its ring painted in the
  *   sky's own colours. Turning it moves the sky behind the page at once; "Lock this sky" keeps it, and closing
