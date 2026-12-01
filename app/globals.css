@@ -1158,10 +1158,12 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-row.is-close .ledger-what { font-weight: 600; }
 .ledger-row.is-close .ledger-amt { font-size: 12px; }
 .ledger-row.is-close .ledger-bal { font-size: 19px; letter-spacing: -.01em; }
-.bank.is-short .ledger-row.is-close .ledger-what, .bank.is-short .ledger-row.is-close .ledger-bal { color: var(--danger); }
+.ledger-row.is-close.is-neg .ledger-bal { color: var(--danger); }
+/* Actual sits straight under Budget: the same month, with only what has been ticked off. */
+.ledger-row.is-close.is-actual { margin-top: 0; border-top: 1px solid var(--line); }
+.ledger-row.is-close .ledger-amt { white-space: normal; }
 /* On top, the banks side by side as a statement summary; a bank's name jumps to its page. */
 .ledger-sum { overflow-x: auto; font-variant-numeric: tabular-nums; }
-.ledger-sum.is-short .sum-left, .ledger-sum.is-short .sum-left strong { color: var(--danger); }
 .ledger-table { width: 100%; min-width: 520px; margin-top: 10px; border-collapse: collapse; }
 .ledger-table th, .ledger-table td { padding: 9px 0 9px 16px; text-align: right; white-space: nowrap; }
 .ledger-table :is(th, td):first-child { padding-left: 0; text-align: left; }
@@ -1171,10 +1173,10 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-table .is-in { color: var(--ok); }
 .ledger-table .is-out { color: var(--ink-2); }
 .ledger-table .is-left { font-weight: 700; }
-.ledger-table tr.is-short .is-left { color: var(--danger); }
+.ledger-table .is-budget { color: var(--ink-2); font-weight: 600; }
+.ledger-table .is-neg { color: var(--danger); }
 .ledger-table tfoot tr { border-top: 3px double var(--line-2); }
 .ledger-table tfoot th { font-weight: 600; }
-.ledger-sum.is-short tfoot .is-left { color: var(--danger); }
 .ledger-jump { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .ledger-jump:hover { color: var(--accent-text); }
 .ledger-jump .kit-mono { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
@@ -1182,7 +1184,13 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 /* Banks are kept in the summary, in place: the pencil by a name or a balance turns that text into a field where it
    stands, with a cursor and an underline and no box. Enter or clicking away saves; Escape puts it back. */
 .ledger-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.ledger-sum-head .sum-left { margin: 0; }
+/* The month's end across all banks, two ways side by side. */
+.bank-two { display: flex; flex-wrap: wrap; gap: 8px 40px; }
+.bank-fig { display: grid; gap: 1px; margin: 0; }
+.bank-fig span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.bank-fig strong { font-size: 30px; letter-spacing: -.02em; line-height: 1.15; }
+.bank-fig small { font-size: 12px; color: var(--muted); }
+.bank-fig.is-neg strong { color: var(--danger); }
 .bank-name-edit { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .bank-pencil { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; color: var(--muted); }
 .bank-pencil:hover { color: var(--ink); }
@@ -1216,10 +1224,11 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
   .ledger-row.is-open > .ledger-what, .ledger-row.is-close > .ledger-what, .ledger-row.is-none > .ledger-what { grid-area: 1 / 1 / 3 / 3; }
   /* The summary keeps each bank, its balance and what it ends on; its page below has the rest. */
   .ledger-table { min-width: 0; }
-  .ledger-table :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none; }
+  .ledger-table :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) { display: none; }
+  .bank-fig strong { font-size: 24px; }
   .ledger-sum { min-width: 0; }
   .ledger-table :is(th, td) { padding-left: 6px; }
-  .ledger-jump { max-width: 88px; }
+  .ledger-jump { max-width: 82px; }
   .bank-pencil { width: 22px; height: 22px; }
   .bank-new { flex-wrap: nowrap; gap: 8px; }
   :is(.ledger-sum, .bank-empty) .bank-new input.inline-field { flex: 1 1 0; min-width: 0; }

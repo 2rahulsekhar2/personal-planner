@@ -10,7 +10,7 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankPosition, byPerson, parseAmount, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankPosition, byPerson, parseAmount, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -678,10 +678,11 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
   const restore = (b: Bank) => write(ctx.supabase.from("money_banks").update({ archived_at: null }).eq("id", b.id), `${b.name} restored`);
   const newBank = <NewBank onAdd={add} onCancel={() => setAdding(false)} />;
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
-    b, pos: bankPosition(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
+    b, m: bankMonth(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
   }));
   const sum = (f: (x: (typeof banks)[number]) => number) => banks.reduce((n, x) => n + f(x), 0);
-  const left = sum((x) => x.pos.after);
+  const budget = sum((x) => x.m.budget);
+  const actual = sum((x) => x.m.actual);
   const stray = lines.filter((l) => !l.item.bank_id);
   if (!banks.length) return (
     <>
@@ -704,21 +705,25 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
   return (
     <>
       {banks.length > 0 && (
-        <section className={`card ledger-sum ${left < 0 ? "is-short" : ""}`}>
+        <section className="card ledger-sum">
           <div className="ledger-sum-head">
-            <p className="sum-left"><strong>{signed(left)}</strong> {left < 0 ? "short at month end" : "left at month end"}</p>
+            {/* The month two ways: as planned, and as it stands with what has been ticked off. */}
+            <div className="bank-two">
+              <p className={`bank-fig ${budget < 0 ? "is-neg" : ""}`}><span>Budget</span><strong>{signed(budget)}</strong><small>balance + all income − all expenses</small></p>
+              <p className={`bank-fig ${actual < 0 ? "is-neg" : ""}`}><span>Actual</span><strong>{signed(actual)}</strong><small>balance + income received − expenses not yet paid</small></p>
+            </div>
             {canEdit && !adding && <button className="btn btn-sm" onClick={() => { setEdit(null); setAdding(true); }}>+ Add bank</button>}
           </div>
           <table className="ledger-table">
-            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Left</th></tr></thead>
+            <thead><tr><th scope="col">Bank</th><th scope="col">Now</th><th scope="col">Coming in</th><th scope="col">Going out</th><th scope="col">Budget</th><th scope="col">Actual</th></tr></thead>
             <tbody>
               {/* Each bank is kept here, in place: the pencil by its name or its balance turns that into a field. */}
-              {banks.map(({ b, pos, balance, tone }) => {
+              {banks.map(({ b, m, balance, tone }) => {
                 const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
                 const at = edit?.id === b.id ? edit.field : null;
                 const mono = <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>;
                 return (
-                  <tr key={b.id} className={pos.after < 0 ? "is-short" : ""}>
+                  <tr key={b.id}>
                     <th scope="row">
                       {at === "name"
                         ? <span className="bank-name-edit">{mono}<InlineField value={b.name} label={`${b.name}'s new name`} onSave={(t) => save(b, "name", t)} onCancel={() => setEdit(null)} />
@@ -738,16 +743,17 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                             </button>
                           : <span className="bank-bal-figure">{signed(balance)}{asOf && <small>{asOf}</small>}</span>}
                     </td>
-                    <td className="is-in">{pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "–"}</td>
-                    <td className="is-out">{pos.expenseDue ? `− ${inr(pos.expenseDue)}` : "–"}</td>
-                    <td className="is-left">{signed(pos.after)}</td>
+                    <td className="is-in">{m.income ? `+ ${inr(m.income)}` : "–"}</td>
+                    <td className="is-out">{m.expense ? `− ${inr(m.expense)}` : "–"}</td>
+                    <td className={`is-budget ${m.budget < 0 ? "is-neg" : ""}`}>{signed(m.budget)}</td>
+                    <td className={`is-left ${m.actual < 0 ? "is-neg" : ""}`}>{signed(m.actual)}</td>
                   </tr>
                 );
               })}
-              {adding && <tr className="bank-new-row"><td colSpan={5}>{newBank}</td></tr>}
+              {adding && <tr className="bank-new-row"><td colSpan={6}>{newBank}</td></tr>}
             </tbody>
             {banks.length > 1 && (
-              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.pos.incomeDue))}</td><td className="is-out">− {inr(sum((x) => x.pos.expenseDue))}</td><td className="is-left">{signed(left)}</td></tr></tfoot>
+              <tfoot><tr><th scope="row">All banks</th><td>{signed(sum((x) => x.balance))}</td><td className="is-in">+ {inr(sum((x) => x.m.income))}</td><td className="is-out">− {inr(sum((x) => x.m.expense))}</td><td className={`is-budget ${budget < 0 ? "is-neg" : ""}`}>{signed(budget)}</td><td className={`is-left ${actual < 0 ? "is-neg" : ""}`}>{signed(actual)}</td></tr></tfoot>
             )}
           </table>
           {archived.length > 0 && (
@@ -761,11 +767,10 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
         </section>
       )}
       <div className="bank-grid">
-      {banks.map(({ b, pos, balance, rows, tone }) => {
-        const short = pos.after < 0;
+      {banks.map(({ b, m, balance, rows, tone }) => {
         const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
         return (
-          <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone} ${short ? "is-short" : ""}`}>
+          <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone}`}>
             <div className="bank-head">
               <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
               <h2>{b.name}</h2>
@@ -794,7 +799,7 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                     </div>
                     <ol className="ledger">
                       {part.map(({ line: l, balance: after }) => {
-                        const settled = l.paid || l.skipped;
+
                         return (
                           <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
                             <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
@@ -805,8 +810,8 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                               <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
                             </button>
                             <span className="ledger-amt">{kind === "income" ? "+ " : "− "}{inr(expected(l))}</span>
-                            {/* A settled item moves nothing: the balance entered already has it, or it is not happening. */}
-                            <span className={`ledger-bal ${settled ? "is-same" : ""} ${after < 0 ? "is-neg" : ""}`} aria-label={settled ? "Balance unchanged" : `Balance then ${signed(after)}`}>{settled ? "" : signed(after)}</span>
+                            {/* The plan's balance after this item. A skipped one moves nothing. */}
+                            <span className={`ledger-bal ${after < 0 ? "is-neg" : ""}`} aria-label={l.skipped ? "Balance unchanged" : `Balance then ${signed(after)}`}>{l.skipped ? "" : signed(after)}</span>
                           </li>
                         );
                       })}
@@ -814,10 +819,16 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                   </li>
                 );
               })}
-              <li className="ledger-row is-close">
-                <span className="ledger-what">{short ? "Short at month end" : "Left at month end"}<span className="ledger-when">Balance + in − out</span></span>
-                <span className="ledger-amt muted">{[pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "", pos.expenseDue ? `− ${inr(pos.expenseDue)}` : ""].filter(Boolean).join(" ")}</span>
-                <span className="ledger-bal">{signed(pos.after)}</span>
+              {/* The month's end, two ways: as planned, and as it stands with what is ticked. */}
+              <li className={`ledger-row is-close ${m.budget < 0 ? "is-neg" : ""}`}>
+                <span className="ledger-what">Budget<span className="ledger-when">Balance + all income − all expenses</span></span>
+                <span className="ledger-amt muted">{signed(balance)} + {inr(m.income)} − {inr(m.expense)}</span>
+                <span className="ledger-bal">{signed(m.budget)}</span>
+              </li>
+              <li className={`ledger-row is-close is-actual ${m.actual < 0 ? "is-neg" : ""}`}>
+                <span className="ledger-what">Actual<span className="ledger-when">Balance + income received − expenses not yet paid</span></span>
+                <span className="ledger-amt muted">{signed(balance)} + {inr(m.received)} − {inr(m.unpaid)}</span>
+                <span className="ledger-bal">{signed(m.actual)}</span>
               </li>
             </ol>
           </section>
