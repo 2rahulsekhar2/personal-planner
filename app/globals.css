@@ -1454,6 +1454,14 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
   .ins-ring { width: 112px; }
 }
 /* ---------- Sky: a fixed backdrop that keeps the viewer's local time (see Sky.tsx) ---------- */
+/* Text that sits straight on the sky (headings, the month in the toolbar, keys) follows the sky's own hour, not the
+   page's theme: light on a night sky, dark on a day sky. Inside a card it keeps the theme's colours. */
+:root[data-sky="night"] { --on-sky: #f3f2ee; --on-sky-2: #c4c8d2; }
+:root[data-sky="day"] { --on-sky: #15141a; --on-sky-2: #4a4e59; }
+:is(.toolbar-title, .agenda-heading, .page-head, .ins-key):not(.card *) { color: var(--on-sky, inherit); }
+:is(.toolbar-title, .agenda-heading, .page-head, .ins-key):not(.card *) :is(.muted, small, .heading-caret, .line-day, .add-hint, .hint) { color: var(--on-sky-2, inherit); }
+/* A button there has its own surface, so its label keeps the theme's ink. */
+:is(.toolbar-title, .agenda-heading, .page-head, .ins-key):not(.card *) :is(.btn, .chip) { color: var(--ink); }
 .sky { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
 
 /* ---------- Mobile ---------- */

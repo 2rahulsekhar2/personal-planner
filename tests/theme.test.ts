@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { clockOf, dialPoint, hourAt, partOfDay, SKY_RING, skyColorAt, themeAt } from "@/lib/theme";
+import { clockOf, dialPoint, hourAt, partOfDay, SKY_RING, skyColorAt, skyDarkness, themeAt } from "@/lib/theme";
 
 describe("theme by the hour", () => {
   it("is light while the sun is up, 6 AM to 6 PM", () => {
     expect([5.75, 6, 12, 17.75, 18, 23].map(themeAt)).toEqual(["dark", "light", "light", "light", "dark", "dark"]);
+  });
+  it("darkens the background sky by its own hour, easing through dawn and dusk", () => {
+    expect(skyDarkness(12)).toBe(0);
+    expect(skyDarkness(0)).toBe(1);
+    expect(skyDarkness(6)).toBeCloseTo(0.5);
+    expect(skyDarkness(18)).toBeCloseTo(0.5);
+    expect(skyDarkness(5)).toBeGreaterThan(skyDarkness(7));
   });
   it("names the part of the day and the time", () => {
     expect(partOfDay(18.5)).toBe("Dusk");

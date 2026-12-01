@@ -9,6 +9,13 @@ export type ThemeMode = "auto" | "light" | "dark";
 /** The theme an hour of the day gives: light while the sun is up. */
 export const themeAt = (hour: number) => (hour >= 6 && hour < 18 ? "light" : "dark");
 
+/** How dark the background sky is at an hour: 0 by day, 1 by night, easing through dawn and dusk (half at 6 and 18). */
+export function skyDarkness(hour: number) {
+  const el = Math.sin((Math.PI * (hour - 6)) / 12); // the sun's height: 1 at noon, -1 at midnight
+  const t = Math.min(1, Math.max(0, (el + 0.25) / 0.5));
+  return 1 - t * t * (3 - 2 * t);
+}
+
 /** A 24-hour dial with midnight at the bottom, sunrise (6) on the left, noon at the top, sunset (18) on the right. */
 export function dialPoint(hour: number, r: number) {
   const a = (hour / 24) * 2 * Math.PI;
