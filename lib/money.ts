@@ -427,16 +427,16 @@ export interface LedgerRow {
   balance: number; // what the bank holds once this row is through
 }
 /**
- * A bank's month as a passbook page: from the balance entered, each of its items in date order (money in before
- * money out on the same day), with what the bank holds after each. Paid, received and skipped items are listed
- * but move nothing. The last balance is bankPosition's `after`.
+ * A bank's month as a passbook page: from the balance entered, what comes in, then what goes out, each in date
+ * order, with what the bank holds after each. Paid, received and skipped items are listed but move nothing.
+ * The last balance is bankPosition's `after`.
  */
 export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): LedgerRow[] {
   let balance = Number(bank.balance);
   return lines
     .filter((l) => l.item.bank_id === bank.id)
     .map((l) => ({ l, date: l.dates[0] ?? "" }))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.l.item.kind === b.l.item.kind ? 0 : a.l.item.kind === "income" ? -1 : 1))
+    .sort((a, b) => (a.l.item.kind === b.l.item.kind ? 0 : a.l.item.kind === "income" ? -1 : 1) || a.date.localeCompare(b.date))
     .map(({ l, date }) => {
       const amount = l.paid || l.skipped ? 0 : round2(l.item.kind === "income" ? expected(l) : -expected(l));
       balance = round2(balance + amount);

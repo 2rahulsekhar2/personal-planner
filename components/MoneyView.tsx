@@ -657,26 +657,44 @@ function Banks({ view, lines, canEdit, who, onToggle, onOpen, onSetup }: { view:
                 <span className={`ledger-bal ${balance < 0 ? "is-neg" : ""}`}>{signed(balance)}</span>
               </li>
               {rows.length === 0 && <li className="ledger-row is-none"><span className="ledger-what muted">Nothing comes in or goes out this month.</span></li>}
-              {rows.map(({ line: l, balance: after }) => {
-                const verb = l.item.kind === "expense" ? "paid" : "received";
-                const settled = l.paid || l.skipped;
+              {(["income", "expense"] as const).map((kind) => {
+                const part = rows.filter((r) => r.line.item.kind === kind);
+                if (!part.length) return null;
+                const verb = kind === "expense" ? "paid" : "received";
+                const total = part.reduce((n, r) => n + expected(r.line) * (r.line.skipped ? 0 : 1), 0);
+                const done = part.filter((r) => r.line.paid).length;
                 return (
-                  <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
-                    <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
-                      {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-                    </button>
-                    <button className="ledger-what" onClick={() => onOpen(l)}>
-                      <span className="ledger-name">{l.item.name}</span>
-                      <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
-                    </button>
-                    <span className="ledger-amt">{l.item.kind === "income" ? "+ " : "− "}{inr(expected(l))}</span>
-                    {/* A settled item moves nothing: the balance entered already has it, or it is not happening. */}
-                    <span className={`ledger-bal ${settled ? "is-same" : ""} ${after < 0 ? "is-neg" : ""}`} aria-label={settled ? "Balance unchanged" : `Balance then ${signed(after)}`}>{settled ? "" : signed(after)}</span>
+                  <li key={kind} className={`ledger-part is-${kind}`}>
+                    {/* Each side under its own heading, with what it comes to and how much of it is settled. */}
+                    <div className="ledger-part-head">
+                      <h3>{kind === "income" ? "Coming in" : "Going out"}</h3>
+                      <span className="ledger-part-count">{done} of {part.length} {verb}</span>
+                      <span className="ledger-part-total">{kind === "income" ? "+ " : "− "}{inr(Math.round(total * 100) / 100)}</span>
+                    </div>
+                    <ol className="ledger">
+                      {part.map(({ line: l, balance: after }) => {
+                        const settled = l.paid || l.skipped;
+                        return (
+                          <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
+                            <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
+                              {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                            </button>
+                            <button className="ledger-what" onClick={() => onOpen(l)}>
+                              <span className="ledger-name">{l.item.name}</span>
+                              <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
+                            </button>
+                            <span className="ledger-amt">{kind === "income" ? "+ " : "− "}{inr(expected(l))}</span>
+                            {/* A settled item moves nothing: the balance entered already has it, or it is not happening. */}
+                            <span className={`ledger-bal ${settled ? "is-same" : ""} ${after < 0 ? "is-neg" : ""}`} aria-label={settled ? "Balance unchanged" : `Balance then ${signed(after)}`}>{settled ? "" : signed(after)}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   </li>
                 );
               })}
               <li className="ledger-row is-close">
-                <span className="ledger-what">{short ? "Short at month end" : "Left at month end"}</span>
+                <span className="ledger-what">{short ? "Short at month end" : "Left at month end"}<span className="ledger-when">Balance + in − out</span></span>
                 <span className="ledger-amt muted">{[pos.incomeDue ? `+ ${inr(pos.incomeDue)}` : "", pos.expenseDue ? `− ${inr(pos.expenseDue)}` : ""].filter(Boolean).join(" ")}</span>
                 <span className="ledger-bal">{signed(pos.after)}</span>
               </li>

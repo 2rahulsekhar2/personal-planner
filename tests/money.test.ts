@@ -72,7 +72,7 @@ describe("a month's lines and totals", () => {
   });
   it("lists a bank's month in date order, with what it holds after each item", () => {
     const rows = bankLedger({ id: "b1", balance: 5000 }, lines);
-    // Salary and milk both start the 1st: money in comes first. Wifi is paid, so it is already in the balance.
+    // Money in comes first, then money out, each by date. Wifi is paid, so it is already in the balance.
     expect(rows.map((r) => [r.line.item.id, r.date, r.amount, r.balance])).toEqual([
       ["pay", "2026-11-01", 90000, 95000], ["milk", "2026-11-01", -1500, 93500], ["wifi", "2026-11-15", 0, 93500],
     ]);

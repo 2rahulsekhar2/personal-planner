@@ -1065,10 +1065,14 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
   :is(.money-lines .task-row, .yr tr)[data-id] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .move-keys { display: none; }
 }
-.money-lines .task-check { padding: 0; border-radius: 50%; border-color: var(--line-2); }
-.money-lines .task-check:hover:not(:disabled) { border-color: var(--ok); }
-.money-lines .task-check.is-checked { background: var(--ok); border-color: var(--ok); color: var(--surface); }
-.money-lines .task-check:disabled { opacity: .4; cursor: default; }
+/* Money's ticks: an empty ring, or a green disc with a white tick in its middle. */
+:is(.money-lines, .ledger) .task-check { padding: 0; border-radius: 50%; border-color: var(--line-2); background: transparent; transition: background .15s, border-color .15s; }
+:is(.money-lines, .ledger) .task-check:hover:not(:disabled) { border-color: var(--ok); background: var(--ok-soft); }
+:is(.money-lines, .ledger) .task-check.is-checked { background: var(--ok); border-color: var(--ok); color: #fff; }
+:is(.money-lines, .ledger) .task-check.is-checked:hover:not(:disabled) { background: var(--ok); }
+:is(.money-lines, .ledger) .task-check svg { display: block; }
+:is(.money-lines, .ledger) .task-check:disabled { opacity: .4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { :is(.money-lines, .ledger) .task-check { transition: none; } }
 /* Lines gathered under their type: a heading with the type's total and how much of it is settled, then its lines. */
 .money-groups { display: flex; flex-direction: column; gap: 10px; }
 .money-group { padding: 0; overflow: hidden; }
@@ -1139,8 +1143,18 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-bal { text-align: right; white-space: nowrap; font-weight: 600; }
 .ledger-bal.is-neg { color: var(--danger); }
 .ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name, .ledger-row.is-done .ledger-amt, .ledger-row.is-skipped .ledger-amt { color: var(--muted); text-decoration: line-through; }
+/* What comes in and what goes out, each under its own heading with its total, a gap apart. Money in is green
+   throughout; money out stays in ink. */
+.ledger-part { margin-top: 14px; }
+.ledger-part-head { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
+.ledger-part.is-income .ledger-part-head { background: var(--ok-soft); }
+.ledger-part-head h3 { font-size: 14px; font-weight: 600; }
+.ledger-part.is-income .ledger-part-head h3, .ledger-part.is-income .ledger-part-total { color: var(--ok); }
+.ledger-part-count { flex: 1; font-size: 12px; color: var(--muted); }
+.ledger-part-total { font-weight: 700; white-space: nowrap; }
+.ledger-part .ledger-row:first-child { border-top: 0; }
 /* The month's end, under a double rule: the figure the page is for. */
-.ledger-row.is-close { margin-top: 2px; border-top: 3px double var(--line-2); }
+.ledger-row.is-close { margin-top: 14px; border-top: 3px double var(--line-2); }
 .ledger-row.is-close .ledger-what { font-weight: 600; }
 .ledger-row.is-close .ledger-amt { font-size: 12px; }
 .ledger-row.is-close .ledger-bal { font-size: 19px; letter-spacing: -.01em; }
