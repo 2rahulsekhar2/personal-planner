@@ -77,6 +77,9 @@ describe("a month's lines and totals", () => {
       ["pay", "2026-11-01", 90000, 95000], ["milk", "2026-11-01", -1500, 93500], ["wifi", "2026-11-15", -1180, 92320],
     ]);
     expect(rows.at(-1)!.balance).toBe(bankMonth({ id: "b1", balance: 5000 }, lines).budget);
+    // Actual's running figure: the salary is not received yet and wifi is paid, so only milk moves it.
+    expect(rows.map((r) => r.actual)).toEqual([5000, 3500, 3500]);
+    expect(rows.at(-1)!.actual).toBe(bankMonth({ id: "b1", balance: 5000 }, lines).actual);
   });
   it("gives a bank's month as planned and as it really stands", () => {
     // Salary not yet received; milk not yet paid; wifi paid (1,180 of 1,200 budgeted).

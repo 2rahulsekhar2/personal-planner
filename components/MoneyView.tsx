@@ -829,7 +829,7 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                       <span className="ledger-part-total">{now ? `${sign}${inr(now)}` : "–"}</span>
                     </div>
                     <ol className="ledger">
-                      {part.map(({ line: l, balance: after }) => {
+                      {part.map(({ line: l, actual: after }) => {
                         // Actual counts an income once it is received, and an expense until it is paid.
                         const counts = !l.skipped && (kind === "income" ? l.paid : !l.paid);
                         return (
@@ -841,12 +841,12 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                               <span className="ledger-name">{l.item.name}</span>
                               <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
                             </button>
-                            {/* Budget: the planned amount, with the plan's running balance under it, small. */}
-                            <span className="ledger-amt" aria-label={`Budget ${sign}${inr(expected(l))}`}>
-                              {sign}{inr(expected(l))}
-                              {!l.skipped && <small className={`ledger-run ${after < 0 ? "is-neg" : ""}`} aria-label={`plan balance then ${signed(after)}`}>{signed(after)}</small>}
+                            <span className="ledger-amt" aria-label={`Budget ${sign}${inr(expected(l))}`}>{sign}{inr(expected(l))}</span>
+                            {/* Actual, with its running balance under it, small. */}
+                            <span className="ledger-bal">
+                              <span className={counts ? "" : "is-none"} aria-label={counts ? `Actual ${sign}${inr(expected(l))}` : "Not in actual"}>{counts ? `${sign}${inr(expected(l))}` : "–"}</span>
+                              <small className={`ledger-run ${after < 0 ? "is-neg" : ""}`} aria-label={`balance then ${signed(after)}`}>{signed(after)}</small>
                             </span>
-                            <span className={`ledger-bal ${counts ? "" : "is-none"}`} aria-label={counts ? `Actual ${sign}${inr(expected(l))}` : "Not in actual"}>{counts ? `${sign}${inr(expected(l))}` : "–"}</span>
                           </li>
                         );
                       })}

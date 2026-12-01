@@ -443,14 +443,16 @@ export interface LedgerRow {
   date: string; // the first date it falls due in the month
   amount: number; // + coming in, − going out; 0 when skipped (not happening)
   balance: number; // what the plan has the bank holding once this row is through
+  actual: number; // the same, counting only what Actual counts (income received, expenses not yet paid)
 }
 /**
  * A bank's month as a passbook page: from the balance entered, what comes in, then what goes out, each in date
- * order, with what the plan has the bank holding after each. Skipped items are listed but move nothing.
- * The last balance is bankMonth's `budget`.
+ * order, with what the bank holds after each: by the plan (`balance`), and by Actual's rule (`actual`: an income
+ * once received, an expense until paid). Skipped items move neither. The last of each is bankMonth's budget and actual.
  */
 export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): LedgerRow[] {
   let balance = Number(bank.balance);
+  let actual = balance;
   return lines
     .filter((l) => l.item.bank_id === bank.id)
     .map((l) => ({ l, date: l.dates[0] ?? "" }))
@@ -458,7 +460,8 @@ export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): L
     .map(({ l, date }) => {
       const amount = l.skipped ? 0 : round2(l.item.kind === "income" ? expected(l) : -expected(l));
       balance = round2(balance + amount);
-      return { line: l, date, amount, balance };
+      if (l.item.kind === "income" ? l.paid : !l.paid) actual = round2(actual + amount);
+      return { line: l, date, amount, balance, actual };
     });
 }
 

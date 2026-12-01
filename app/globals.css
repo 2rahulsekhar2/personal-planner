@@ -1140,14 +1140,14 @@ button.ledger-what { cursor: pointer; }
 button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledger-when { font-size: 12px; color: var(--muted); }
-.ledger-amt { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.ledger-amt { text-align: right; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .ledger-amt.is-neg { color: color-mix(in srgb, var(--danger) 70%, var(--muted)); }
-/* The plan's running balance: there if wanted, barely. */
-.ledger-run { font-size: 10px; opacity: .7; }
+/* Actual's running balance: there if wanted, barely. */
+.ledger-run { display: block; font-size: 10px; font-weight: 400; color: var(--muted); opacity: .8; }
 .ledger-run.is-neg { color: var(--danger); }
-.ledger-bal { text-align: right; white-space: nowrap; font-weight: 600; }
+.ledger-bal { text-align: right; white-space: nowrap; font-weight: 600; line-height: 1.25; }
 .ledger-row.is-income .ledger-bal { color: var(--ok); }
-.ledger-bal.is-none { color: var(--muted); font-weight: 400; }
+.ledger-bal .is-none, .ledger-bal.is-none { color: var(--muted); font-weight: 400; }
 .ledger-bal.is-neg { color: var(--danger); }
 .ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name { color: var(--muted); text-decoration: line-through; }
 .ledger-row.is-skipped .ledger-amt { text-decoration: line-through; }
@@ -1230,7 +1230,7 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
   .ledger-row > .task-check { grid-area: c; }
   .ledger-row > .ledger-what { grid-area: w; }
   .ledger-row > .ledger-bal { grid-area: b; }
-  .ledger-row > .ledger-amt { grid-area: a; flex-direction: row; gap: 6px; font-size: 12px; }
+  .ledger-row > .ledger-amt { grid-area: a; font-size: 12px; }
   .ledger-cols { display: none; }
   .ledger-part-head { grid-template-columns: minmax(0, 1fr) auto; }
   .ledger-part-total.is-budget { grid-row: 2; grid-column: 2; }
