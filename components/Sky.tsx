@@ -225,7 +225,12 @@ export default function Sky() {
     loop();
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("resize", wake);
+    // A new sky hour (the Personalisation ring) or theme repaints at once, even when motion is reduced and the loop
+    // otherwise waits a minute between frames.
+    const seen = new MutationObserver(wake);
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-sky-hour", "data-theme"] });
     return () => {
+      seen.disconnect();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("resize", wake);
