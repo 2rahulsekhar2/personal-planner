@@ -787,11 +787,18 @@ textarea { resize: vertical; }
 /* An item's amount over time: a row for each stretch, the figure first, then when it holds. A dot marks the
    one in force today. */
 .amt-steps { display: flex; flex-direction: column; gap: 8px; }
-.amt-step { position: relative; display: grid; grid-template-columns: minmax(96px, 132px) 1fr auto; align-items: center; gap: 10px; }
-.amt-step > input { font-variant-numeric: tabular-nums; font-weight: 600; }
-.amt-when { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 13px; color: var(--ink-2); min-width: 0; }
-.amt-step.is-now::before { content: ""; position: absolute; left: -11px; top: 50%; translate: 0 -50%; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+/* A stretch of one amount: the dates it runs on a small line above, the amount below, a remove button beside it. */
+.amt-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "when when" "amt x"; align-items: center; gap: 6px 8px; }
+.amt-step > input { grid-area: amt; font-variant-numeric: tabular-nums; font-weight: 600; }
+.amt-step > .icon-btn { grid-area: x; }
+.amt-when { grid-area: when; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; color: var(--muted); min-width: 0; font-variant-numeric: tabular-nums; }
+.amt-when .input-inline { min-height: 30px !important; padding: 2px 8px; font-size: 12px; }
+.amt-now { font-style: normal; font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; }
 .amt-step .icon-btn { width: 30px; height: 30px; font-size: 13px; }
+/* Several stretches: each sits in its own box, the one in force today outlined. */
+.has-steps .amt-step { padding: 8px 8px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.has-steps .amt-step.is-now { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.has-steps .amt-step.is-lead { grid-template-areas: "when when" "amt amt"; }
 .amt-add { align-self: flex-start; margin-top: 8px; }
 /* A one-time item's further dates, under its first: each a date field and a way to take it out. */
 /* Which days a repeating item falls on, between how often and its dates. */
@@ -820,6 +827,10 @@ textarea { resize: vertical; }
 .amt-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
 .amt-row > .amt-main { flex: 1 1 140px; min-width: 0; }
 .amt-row > .amt-inc { flex: 0 1 140px; }
+/* With changes of amount the list takes the full width, and the yearly increase sits under it on one line. */
+.amt-row.has-steps { flex-direction: column; align-items: stretch; }
+.amt-row.has-steps > .amt-main { flex: none; }
+.amt-row.has-steps > .amt-inc { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .way-freq { flex: 0 1 180px; min-width: 0; }
 .amt-inc .select-pop, .way-inc .select-pop, .way-freq .select-pop { left: 0; right: auto; min-width: 100%; width: max-content; transform-origin: top left; }
 /* A section's name with its picture. */
@@ -1643,8 +1654,8 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .freq-mark { display: grid; place-items: center; min-width: 16px; height: 16px; border-radius: 5px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 9px; font-weight: 700; }
 .input-lead { font-size: 17px !important; font-weight: 600; }
 .amt-step.is-lead > input { min-height: 52px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
-.amt-step.is-lead { grid-template-columns: minmax(120px, 180px) 1fr auto; }
-.amt-chart { display: flex; align-items: flex-end; gap: 3px; height: 36px; margin-bottom: 4px; }
+.has-steps .amt-step > input, .has-steps .amt-step.is-lead > input { min-height: 42px; font-size: 16px; }
+.amt-chart { display: flex; align-items: flex-end; gap: 3px; height: 22px; margin-bottom: 2px; }
 .amt-chart span { flex: 1; max-width: 56px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .amt-chart span.is-now { background: var(--accent); }
 .loan-chart { height: 64px; border-radius: 10px 10px 0 0; background: var(--surface-2); overflow: hidden; margin-bottom: -16px; }
