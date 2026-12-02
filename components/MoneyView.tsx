@@ -586,9 +586,10 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   };
   const inSums = sums(rows.filter((r) => r.item.kind === "income"));
   const outSums = sums(rows.filter((r) => r.item.kind === "expense"));
-  const left = months.map((_, n) => inSums[n] - outSums[n]);
+  // In whole rupees, as shown: a few paise either way is nothing left, not "− 0".
+  const left = months.map((_, n) => Math.round(inSums[n] - outSums[n]));
   const leftAll = left.reduce((s, v) => s + v, 0);
-  const signed = (v: number) => `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`;
+  const signed = (v: number) => (v === 0 ? "–" : `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`);
 
   return (
     <div className="card yr" tabIndex={0} role="region" aria-label="The year, month by month" style={{ "--yr-z": zoom, ...(nameW !== null && { "--yr-name": `${nameW}px` }) } as React.CSSProperties}>
@@ -793,7 +794,8 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
         </section>
       )}
       <div className="bank-grid">
-      {banks.map(({ b, m, balance, rows, tone }) => {
+      {/* Longest first: on a wide screen the columns fill top to bottom, so the longest bank stands on the left and the rest step down beside it. */}
+      {[...banks].sort((x, y) => y.rows.length - x.rows.length).map(({ b, m, balance, rows, tone }) => {
         const asOf = b.balance_at ? DateTime.fromISO(b.balance_at).toFormat("d LLL") : null;
         return (
           <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone}`}>

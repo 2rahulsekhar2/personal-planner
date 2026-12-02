@@ -948,8 +948,9 @@ p.outcome-reason { display: block; }
   .main:not(.has-panel) .month-cols { display: grid; grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
   .main:not(.has-panel) .month-side, .main:not(.has-panel) .month-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .main:not(.has-panel) .month-side { position: sticky; top: 12px; }
-  /* Banks two by two, and items two rows abreast; the rule between rows runs on in each column. */
-  .main:not(.has-panel) .bank-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  /* Banks in two columns filled top to bottom, longest first, each card kept whole; items two rows abreast, the rule between rows running on in each column. */
+  .main:not(.has-panel) .bank-grid { display: block; columns: 2; column-gap: 16px; }
+  .main:not(.has-panel) .bank-grid > .bank { break-inside: avoid; margin-bottom: 16px; }
   .main:not(.has-panel) .items-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main:not(.has-panel) .items-list li, .main:not(.has-panel) .items-list li + li { border-top: 1px solid var(--line); margin-top: -1px; }
   .main:not(.has-panel) .items-list li:nth-child(odd) { border-right: 1px solid var(--line); }
