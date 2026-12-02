@@ -93,6 +93,17 @@ describe("a month's lines and totals", () => {
     expect(bankMonth({ id: "b2", balance: 100 }, lines)).toMatchObject({ budget: 100, actual: 100 }); // a skipped bill counts in neither
     expect(bankLedger({ id: "b2", balance: 100 }, lines).map((r) => r.balance)).toEqual([100]); // skipped moves nothing
   });
+  it("leaves out of a bank's month the items left out by hand", () => {
+    const none = new Set<string>(), milk = new Set(["milk"]);
+    // Out of the plan only: Actual still counts milk as unpaid.
+    expect(bankMonth({ id: "b1", balance: 5000 }, lines, { budget: milk, actual: none })).toMatchObject({ expense: 1180, unpaid: 1500, budget: 93820, actual: 3500 });
+    expect(bankLedger({ id: "b1", balance: 5000 }, lines, { budget: milk, actual: none }).map((r) => [r.line.item.id, r.amount, r.balance, r.actual])).toEqual([
+      ["pay", 90000, 95000, 5000], ["milk", 0, 95000, 3500], ["wifi", -1180, 93820, 3500],
+    ]);
+    // Out of Actual only: the plan still counts it.
+    expect(bankMonth({ id: "b1", balance: 5000 }, lines, { budget: none, actual: milk })).toMatchObject({ expense: 2680, unpaid: 0, budget: 92320, actual: 5000 });
+    expect(bankLedger({ id: "b1", balance: 5000 }, lines, { budget: none, actual: milk }).map((r) => r.actual)).toEqual([5000, 5000, 5000]);
+  });
 });
 
 describe("helpers", () => {

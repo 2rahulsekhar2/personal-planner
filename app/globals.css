@@ -1069,9 +1069,6 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .yr-name { display: block; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; font-size: 11.5px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
 .yr-type th { font-size: 12px; white-space: normal; }
 .yr-name:hover { color: var(--accent-text); }
-/* Cash in Bank: not an item but what the banks hold, so set apart in italic, with a rule under it before the items. */
-.yr .yr-cash :is(th, td) { border-bottom: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
-.yr .yr-cash .yr-name { font-style: italic; color: var(--ok); }
 .yr-cell, .yr-add { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; min-height: 20px; padding: 0 6px; border: 0; border-radius: 6px; cursor: pointer; }
 /* Under a finger the cells keep a height that can be hit. */
 @media (pointer: coarse) { .yr-cell, .yr-add { min-height: 30px; } }
@@ -1221,8 +1218,6 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .page:has(.carry) .yr { max-height: none; }
 .money-plan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
 .money-lines.card { padding: 4px 16px; }
-/* Cash in Bank: always there, already in hand, so a mark where the tick would be. */
-.cash-line .kit-mono { width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
 .page .empty.card { margin: 0; }
 .money-amt { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; text-align: right; }
 .money-amt span { font-size: 12px; color: var(--muted); }
@@ -1257,6 +1252,16 @@ button.ledger-what:hover .ledger-name { color: var(--accent-text); }
 .ledger-bal.is-neg { color: var(--danger); }
 .ledger-row.is-done .ledger-name, .ledger-row.is-skipped .ledger-name { color: var(--muted); text-decoration: line-through; }
 .ledger-row.is-skipped .ledger-amt { text-decoration: line-through; }
+/* An amount is a switch: pressed, it is struck through and left out of the bank's sums. */
+button.ledger-amt { padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; font-variant-numeric: tabular-nums; }
+button.ledger-amt:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+button.ledger-amt:disabled { cursor: default; }
+.ledger-row.is-off .ledger-amt { text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: .6; }
+.ledger-row.is-off .ledger-name, .ledger-row.is-off-actual .ledger-name { color: var(--muted); }
+/* Actual's amount is the same kind of switch, for Actual's sums only. */
+.ledger-act { padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; cursor: pointer; font-variant-numeric: tabular-nums; }
+.ledger-act:hover { background: var(--surface-2); }
+.ledger-row.is-off-actual .ledger-act { text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: .6; }
 .ledger-cols { min-height: 0; padding-top: 0; padding-bottom: 2px; border-top: 0; font-size: 12px; color: var(--muted); }
 .ledger-cols .ledger-bal { font-weight: 500; color: var(--ink-2); }
 .ledger-cols + .ledger-row.is-open { border-top: 1px solid var(--line); }
