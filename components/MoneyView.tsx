@@ -483,8 +483,9 @@ function ZoomButtons({ z, what }: { z: ReturnType<typeof useZoom>; what: string 
   );
 }
 
-function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem, onAdd, onAddTo, onReorder, onTypeOrder, zoom = 1, who }: {
+function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem, onAdd, onAddTo, onReorder, onTypeOrder, onBanks, zoom = 1, who }: {
   view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; all?: boolean; onAddTo: (id: string, ym: string) => void; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
+  onBanks: () => void;
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
   onReorder?: (ids: string[]) => Promise<void> | void; onTypeOrder?: (ids: string[]) => Promise<void> | void; who?: string | null;
 }) {
@@ -520,6 +521,9 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   const sums = (rs: typeof rows) => months.map((_, n) => rs.reduce((s, r) => s + r.values[n], 0));
   const now = (ym: string) => (ym === nowYm ? "is-now" : "");
   const short = (ym: string) => DateTime.fromISO(`${ym}-01`);
+  // Cash in Bank, as on the Month tab: today's balances, so only in this month's column.
+  const banks = view.banks.filter((b) => !b.archived_at);
+  const cash = months.map((ym) => (ym === nowYm ? banks.reduce((n, b) => n + Number(b.balance), 0) : 0));
   const figures = (values: number[]) => <>{values.map((v, n) => <td key={months[n]} className={now(months[n])}>{amt(v)}</td>)}<td className="yr-total">{amt(values.reduce((s, v) => s + v, 0))}</td></>;
 
   const section = (kind: MoneyKind, title: string) => {
@@ -540,7 +544,18 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
       <tbody className={kind === "income" ? "yr-in" : "yr-out"}>
         {/* A break in the table between money in and money out. */}
         {kind === "expense" && <tr className="yr-gap" aria-hidden><td colSpan={months.length + 2} /></tr>}
-        <tr className="yr-kind"><th scope="rowgroup">{title}</th>{figures(sums(own))}</tr>
+        <tr className="yr-kind"><th scope="rowgroup">{title}</th>{figures(kind === "income" ? sums(own).map((v, n) => v + cash[n]) : sums(own))}</tr>
+        {kind === "income" && banks.length > 0 && (
+          <tr className="yr-cash">
+            <th scope="row"><button className="yr-name" title="Open Banks" onClick={onBanks}>Cash in Bank</button></th>
+            {months.map((ym, n) => (
+              <td key={ym} className={now(ym)}>
+                {ym === nowYm && <button className="yr-cell is-none is-paid" aria-label={`Cash in Bank, ${monthLabel(ym)}: ${inr(cash[n])} across ${banks.length} ${banks.length === 1 ? "bank" : "banks"}. Open Banks`} onClick={onBanks}>{plain.format(cash[n])}</button>}
+              </td>
+            ))}
+            <td className="yr-total">{amt(cash.reduce((s, v) => s + v, 0))}</td>
+          </tr>
+        )}
         {own.length === 0 && <tr><th scope="row" className="yr-none">Nothing in these months</th><td colSpan={months.length + 1} /></tr>}
         {groups.map((g) => (
           <Fragment key={g.id ?? "none"}>
@@ -587,7 +602,7 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   const inSums = sums(rows.filter((r) => r.item.kind === "income"));
   const outSums = sums(rows.filter((r) => r.item.kind === "expense"));
   // In whole rupees, as shown: a few paise either way is nothing left, not "− 0".
-  const left = months.map((_, n) => Math.round(inSums[n] - outSums[n]));
+  const left = months.map((_, n) => Math.round(inSums[n] + cash[n] - outSums[n]));
   const leftAll = left.reduce((s, v) => s + v, 0);
   const signed = (v: number) => (v === 0 ? "–" : `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`);
 
@@ -1277,7 +1292,11 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
     );
   }
 
-  const income = totals(lines, "income");
+  // Cash in Bank: what the banks hold now, from the Banks tab, as income already in hand. Only this month: a balance is today's.
+  const cashBanks = ym === nowYm ? view.banks.filter((b) => !b.archived_at) : [];
+  const cash = cashBanks.reduce((n, b) => n + Number(b.balance), 0);
+  const lineIncome = totals(lines, "income");
+  const income = { ...lineIncome, budget: lineIncome.budget + cash, actual: lineIncome.actual + cash };
   const spend = totals(lines, "expense");
   const bankAt = new Map(view.banks.map((b, n) => [b.id, { name: b.name, tone: TONES[n % TONES.length] }]));
   const typeName = new Map(view.types.map((t) => [t.id, t.name]));
@@ -1514,6 +1533,18 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
                 {scope && <Requests ctx={ctx} money={money} scope={scope} canEdit={canEdit} onAgain={(p) => setPanel({ kind: "item", id: p.item_id ?? undefined, again: p })} />}
 
                 {head("Income", "income")}
+                {cashBanks.length > 0 && (
+                  <ul className="task-list money-lines card cash-line">
+                    <li className="task-row">
+                      <span className="kit-mono is-none" aria-hidden>₹</span>
+                      <button className="task-main" onClick={() => setTab("banks")} aria-label={`Cash in Bank, ${inr(cash)}: open Banks`}>
+                        <span className="task-title">Cash in Bank</span>
+                        <span className="task-due line-meta">{cashBanks.length === 1 ? cashBanks[0].name : `${cashBanks.length} banks`}, from Banks</span>
+                      </button>
+                      <span className="money-amt"><strong>{cash < 0 ? "− " : ""}{inr(Math.abs(cash))}</strong></span>
+                    </li>
+                  </ul>
+                )}
                 <Lines onReorder={onReorder} groupBy={groupBy} lines={lines.filter((l) => l.item.kind === "income")} meta={new Set(lines.filter((l) => l.item.kind === "income").map((l) => l.item.type_id)).size > 1 ? bankOnly : meta} onToggle={togglePaid} onOpen={openLine} locked={!canEdit} empty={`No income in ${monthLabel(ym)}.`} />
                 </div>
                 <div className="month-main">
@@ -1525,7 +1556,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} all={yearAll} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} all={yearAll} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder} onBanks={() => setTab("banks")}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
                   onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })}
                   // A month of an item's own row adds a one-time entry to that item; a loan or a computed item has no such entries, so it just opens.
