@@ -360,6 +360,16 @@ describe("the year's rows of one name", () => {
     expect(temple.cells[11]?.item.id).toBe("t2"); // the month's cell opens the item of that month
     expect(temple.total).toBe(18250);
   });
+
+  it("shows items with nothing in the months only when all are asked for", () => {
+    const due = item({ id: "d", name: "Rent", amount: 100, start_date: "2026-11-05" });
+    const past = item({ id: "p", name: "Old", freq: "once", amount: 50, start_date: "2025-01-10" });
+    expect(yearRows([due, past], [], [], "2026-11").rows.map((r) => r.item.id)).toEqual(["d"]);
+    const { rows } = yearRows([due, past], [], [], "2026-11", 12, true);
+    expect(rows.map((r) => r.item.id)).toEqual(["d", "p"]); // the empty row comes last
+    expect(rows[1].cells.every((c) => c === null)).toBe(true);
+    expect(rows[1].total).toBe(0);
+  });
 });
 
 describe("a computed item", () => {

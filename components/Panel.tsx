@@ -6,7 +6,8 @@ export default function Panel({ title, onClose, children }: { title: string; onC
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    ref.current?.focus();
+    // Keep a field the form focused itself (autoFocus); this effect also reruns whenever onClose changes.
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (

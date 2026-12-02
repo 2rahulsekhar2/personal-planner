@@ -18,10 +18,12 @@ const ARROW = { income: "M12 5v14M6 13l6 6 6-6", expense: "M12 19V5M6 11l6-6 6 6
  * `money` holds the budget in view only. In a circle (`scope`) saving sends a request the other members approve.
  * `again` is a rejected request being changed and sent once more: the form starts from what was asked.
  * `date`: the first date a new item starts with, when it was asked for from a month.
+ * `addOn`: a date to add a one-time entry to `existing` on, its amount to be typed.
+ * `copy`: an item to start a new one from, with every field filled in; saving adds a new item and leaves it as it was.
  */
-export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kind: startKind, date, onKind, onDone }: { ctx: PlannerCtx; money: MoneyCtx; scope: Circle | null; canEdit: boolean; existing?: MoneyItem; again?: Proposal; kind?: MoneyKind; date?: string; onKind?: (kind: MoneyKind) => void; onDone: () => void }) {
+export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, copy, addOn, kind: startKind, date, onKind, onCopy, onDone }: { ctx: PlannerCtx; money: MoneyCtx; scope: Circle | null; canEdit: boolean; existing?: MoneyItem; again?: Proposal; copy?: MoneyItem; addOn?: string; kind?: MoneyKind; date?: string; onKind?: (kind: MoneyKind) => void; onCopy?: () => void; onDone: () => void }) {
   const { supabase, toast } = ctx;
-  const from: Partial<MoneyItem> | undefined = again?.payload ?? existing;
+  const from: Partial<MoneyItem> | undefined = again?.payload ?? existing ?? copy;
   // Someone else has to agree: another current owner or member. In a circle of one, a request is carried out at once.
   const needsOthers = !!scope && scope.circle_members.some((m) => m.user_id !== ctx.userId && m.role !== "viewer" && isCurrent(m));
   const [kind, setKind] = useState<MoneyKind>(from?.kind ?? startKind ?? "expense");
@@ -38,7 +40,8 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
   const [onPicked, setOnPicked] = useState(!!(from?.weekdays?.length || from?.on_day || from?.on_month));
   const startOn = (v: string) => { setStart(v); if (!onPicked) setOn(onOf(null, v)); };
   // More ways the item comes, each its own When and How much, as typed. The When and How much above are the first.
-  const [ways, setWays] = useState<{ freq: MoneyFreq; start: string; end: string; amount: string; increase: string; on: On; picked?: boolean }[]>(() => (from?.schedules ?? []).map((s) => ({ freq: s.freq, start: s.start_date, end: s.end_date ?? "", amount: String(s.amount), increase: (s.increase_id === undefined ? from?.increase_id : s.increase_id) ?? "", on: onOf(s, s.start_date), picked: true })));
+  const [ways, setWays] = useState<{ freq: MoneyFreq; start: string; end: string; amount: string; increase: string; on: On; picked?: boolean }[]>(() => (from?.schedules ?? []).map((s) => ({ freq: s.freq, start: s.start_date, end: s.end_date ?? "", amount: String(s.amount), increase: (s.increase_id === undefined ? from?.increase_id : s.increase_id) ?? "", on: onOf(s, s.start_date), picked: true }))
+    .concat(addOn ? [{ freq: "once", start: addOn, end: "", amount: "", increase: "", on: onOf(null, addOn), picked: false }] : []));
   // The yearly increases to pick from: none, or one of the budget's, an archived one only when it is the one in use.
   const increaseOptions = (current: string) => [{ value: "", label: "None" }, ...money.increases.filter((i) => !i.archived_at || i.id === current).map((i) => ({ value: i.id, label: i.name.includes("%") ? i.name : `${Number(i.percent)}% ${i.name}` }))];
   const setWay = (n: number, change: Partial<(typeof ways)[number]>) => setWays(ways.map((w, m) => (m === n ? { ...w, ...change } : w)));
@@ -256,6 +259,7 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
       ]} />}
       {scope && <p className="hint" style={{ margin: 0 }}>{canEdit ? `Shared with ${scope.name}.${needsOthers ? " Adding, changing or deleting it takes effect once every other member approves." : ""}` : `Shared with ${scope.name}. You are a viewer, so you cannot change it.`}</p>}
       {again?.reason && <div className="alert alert-warn">Rejected: {again.reason}</div>}
+      {copy && <p className="hint" style={{ margin: 0 }}>A copy of {copy.name}. Change what differs, then add it. {copy.name} stays as it is.</p>}
       <fieldset disabled={!canEdit} className="form" style={{ border: 0, padding: 0, margin: 0 }}>
       {/* One track, one thumb: it slides to the kind chosen, and the arrows turn to show which way the money goes. */}
       <div className={`kind-switch is-${expense ? "out" : "in"}`} role="group" aria-label="Kind">
@@ -282,7 +286,9 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
           since it chooses the form. A stop's mark fills, in the type's colour, once it is answered. */}
       <div className={`steps act-${typeTone.get(type) ?? "slate"}`}>
         <Step icon="tag" name="What" set={!!name.trim() && !!type}>
-          <input className="input-lead" value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name this ${isLoan ? "loan" : expense ? "expense" : "income"}`} aria-label="Name" autoFocus={!existing} />
+          <input className="input-lead" value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name this ${isLoan ? "loan" : expense ? "expense" : "income"}`} aria-label="Name" autoFocus={!existing}
+            // A copy opens with its name selected: typing replaces it, the rest stays as it was.
+            onFocus={copy ? (e) => e.target.select() : undefined} />
           <div role="group" aria-label={expense ? "Expense type" : "Income type"}>
             <div className="chips chips-xs" id="money-type" style={{ marginTop: 0 }}>
               {money.types.filter((t) => t.kind === kind && (!t.archived_at || t.id === type)).map((t) => {
@@ -452,7 +458,7 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
                     {w.freq !== "once" && <label className="field"><span>End date <span className="muted">(optional)</span></span><input type="date" value={w.end} min={w.start} onChange={(e) => setWay(n, { end: e.target.value })} /></label>}
                   </div>
                   <div className="field-row">
-                    <label className="field"><span>Amount {w.freq !== "once" && <span className="muted">(each time)</span>}</span><input inputMode="decimal" value={w.amount} placeholder="₹" onChange={(e) => setWay(n, { amount: e.target.value })} /></label>
+                    <label className="field"><span>Amount {w.freq !== "once" && <span className="muted">(each time)</span>}</span><input inputMode="decimal" value={w.amount} placeholder="₹" autoFocus={!!addOn && n === ways.length - 1} onChange={(e) => setWay(n, { amount: e.target.value })} /></label>
                     {w.freq !== "once" && (
                       <div className="field way-inc">
                         <span>Yearly increase</span>
@@ -525,6 +531,7 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, kin
         <div className="form-actions">
           <button className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : needsOthers ? "Send for approval" : existing ? "Save changes" : `Add ${kind}`}</button>
           {existing && !again && !confirm && closeOn === null && freq !== "once" && <button type="button" className="btn btn-ghost" onClick={() => { setCloseOn(todayIso); setError(null); }}>Close</button>}
+          {existing && !again && !confirm && closeOn === null && onCopy && <button type="button" className="btn btn-ghost" title={`Start a new ${kind} from this one`} onClick={onCopy}>Duplicate</button>}
           {existing && !again && !confirm && closeOn === null && <button type="button" className="btn btn-ghost btn-danger" onClick={() => setConfirm(true)}>Delete</button>}
         </div>
       )}
