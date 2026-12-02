@@ -375,7 +375,7 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, cop
             )}
             {/* The amount, and how it changes over time: a row for each stretch, the first from the first date. */}
             {/* The amount and its yearly increase side by side, to keep the step short; they wrap on a narrow panel. */}
-            <div className="amt-row">
+            <div className={`amt-row ${freq !== "once" && steps.length ? "has-steps" : ""}`}>
             {!isComputed && <fieldset className="field amt-main">
               <legend><Named icon="coin">{isLoan ? "EMI" : "Amount"}</Named>{freq !== "once" && <span className="muted"> ({isLoan ? "each month" : "each time"})</span>}</legend>
               {/* The amounts over time as steps, the one in force today lit. */}
@@ -384,18 +384,20 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, cop
                   {periods.map((x, n) => <span key={n} className={x.from === nowFrom ? "is-now" : ""} style={{ height: `${Math.max(12, (x.amount / Math.max(...periods.map((y) => y.amount), 1)) * 100)}%` }} />)}
                 </div>
               )}
+              {/* Each stretch: when it runs on a small line, its amount below. The one in force today says so. */}
               <div className="amt-steps">
                 <div className={`amt-step is-lead ${periods.length > 1 && nowAt === 0 ? "is-now" : ""}`}>
+                  {freq !== "once" && steps.length > 0 && <span className="amt-when">{fmtDay(start)} {periods[0]?.to ? `to ${fmtDay(periods[0].to)}` : "onward"}{nowAt === 0 && <em className="amt-now">Now</em>}</span>}
                   <input value={amountText} onChange={(e) => { setAmount(e.target.value); setEmiOwn(true); }} inputMode="decimal" placeholder="₹" aria-label={freq === "once" || !steps.length ? (isLoan ? "EMI" : "Budget amount") : "Amount from the first date"} aria-invalid={!!amount && value === null} />
-                  {freq !== "once" && steps.length > 0 && <span className="amt-when">from {fmtDay(start)}{periods[0]?.to ? `, to ${fmtDay(periods[0].to)}` : ""}</span>}
                 </div>
                 {freq !== "once" && steps.map((x, n) => (
                   <div key={n} className={`amt-step ${nowAt === n + 1 ? "is-now" : ""}`}>
-                    <input value={x.amount} onChange={(e) => setSteps(steps.map((y, m) => (m === n ? { ...y, amount: e.target.value } : y)))} inputMode="decimal" placeholder="₹" aria-label={`Amount from change ${n + 1}`} aria-invalid={!!x.amount && parseAmount(x.amount) === null} />
                     <span className="amt-when">
-                      from <input type="date" className="input-inline" value={x.from} min={start} max={end || undefined} aria-label={`Change ${n + 1} starts on`} onChange={(e) => setSteps(steps.map((y, m) => (m === n ? { ...y, from: e.target.value } : y)))} />
-                      {x.from && untilOf(x.from)}
+                      From <input type="date" className="input-inline" value={x.from} min={start} max={end || undefined} aria-label={`Change ${n + 1} starts on`} onChange={(e) => setSteps(steps.map((y, m) => (m === n ? { ...y, from: e.target.value } : y)))} />
+                      {x.from && (untilOf(x.from) || "onward")}
+                      {nowAt === n + 1 && <em className="amt-now">Now</em>}
                     </span>
+                    <input value={x.amount} onChange={(e) => setSteps(steps.map((y, m) => (m === n ? { ...y, amount: e.target.value } : y)))} inputMode="decimal" placeholder="₹" aria-label={`Amount from change ${n + 1}`} aria-invalid={!!x.amount && parseAmount(x.amount) === null} />
                     <button type="button" className="icon-btn" aria-label={`Remove change ${n + 1}`} title="Remove" onClick={() => setSteps(steps.filter((_, m) => m !== n))}>✕</button>
                   </div>
                 ))}
