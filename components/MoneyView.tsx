@@ -18,7 +18,7 @@ type Tab = "month" | "year" | "items" | "banks" | "insights" | "setup";
 const TABS: { value: Tab; label: string }[] = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }, { value: "banks", label: "Banks" }, { value: "items", label: "Items" }, { value: "insights", label: "Insights" }, { value: "setup", label: "Setup" }];
 // `again`: a rejected request, opened to be changed and sent once more.
 // `date`: the first date a new item starts with. `ym`: the month of the line, when it is not the month on show.
-type PanelState = { kind: "item"; id?: string; as?: MoneyKind; again?: Proposal; date?: string } | { kind: "line"; id: string; ym?: string } | null;
+type PanelState = { kind: "item"; id?: string; as?: MoneyKind; again?: Proposal; date?: string; copy?: string; addOn?: string } | { kind: "line"; id: string; ym?: string } | null;
 
 /** Money is off: explain it, email a code, and turn it on when the code comes back right. */
 function MoneyGate({ ctx, money }: { ctx: PlannerCtx; money: MoneyCtx }) {
@@ -483,8 +483,8 @@ function ZoomButtons({ z, what }: { z: ReturnType<typeof useZoom>; what: string 
   );
 }
 
-function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onReorder, onTypeOrder, zoom = 1, who }: {
-  view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
+function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem, onAdd, onAddTo, onReorder, onTypeOrder, zoom = 1, who }: {
+  view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; all?: boolean; onAddTo: (id: string, ym: string) => void; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
   onReorder?: (ids: string[]) => Promise<void> | void; onTypeOrder?: (ids: string[]) => Promise<void> | void; who?: string | null;
 }) {
@@ -492,7 +492,7 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
   const { move, grip, keys, moveMenu } = useMove(onReorder);
   // A whole type's group is moved the same way, by its heading row; it takes its items with it.
   const { move: groupMove, grip: groupGrip, keys: groupKeys, moveMenu: groupMenu } = useMove(onTypeOrder);
-  const { months, rows } = useMemo(() => yearRows(view.items, view.entries, view.increases, from), [view.items, view.entries, view.increases, from]);
+  const { months, rows } = useMemo(() => yearRows(view.items, view.entries, view.increases, from, 12, all), [view.items, view.entries, view.increases, from, all]);
   // The types folded shut, each down to its row of totals.
   const [shut, setShut] = useState<Set<string>>(new Set());
   // How wide the names are, dragged by the edge of the Item heading. Null is the usual width. Kept per person on this device.
@@ -556,7 +556,7 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
               </tr>
             )}
             {!(groups.length > 1 && shut.has(`${kind}:${g.id}`)) && g.rows.map((r, _, all) => (
-              <tr key={r.item.id} className={move?.id === r.item.id ? "is-moving" : ""} {...grip(r.item.id, all.map((x) => x.item.id))}>
+              <tr key={r.item.id} className={`${move?.id === r.item.id ? "is-moving" : ""} ${r.cells.some(Boolean) ? "" : "is-empty"}`} {...grip(r.item.id, all.map((x) => x.item.id))}>
                 <th scope="row">
                   {move?.id === r.item.id
                     ? <span className="yr-moving"><span className="yr-name">{r.item.name}</span>{keys(r.item.id, all.map((x) => x.item.id))}</span>
@@ -572,7 +572,7 @@ function Year({ view, from, nowYm, canEdit, groupBy, onLine, onItem, onAdd, onRe
                           {l.paid && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                           {plain.format(l.skipped ? expected(l) : r.values[n])}
                         </button>
-                      ) : canEdit ? <button className="yr-add" aria-label={`Add ${kind === "expense" ? "an expense" : "an income"} in ${monthLabel(ym)}`} onClick={() => onAdd(ym, kind)}>＋</button> : null}
+                      ) : canEdit ? <button className="yr-add" aria-label={`Add ${r.item.name} in ${monthLabel(ym)}`} title={`Add ${r.item.name} in ${monthLabel(ym)}`} onClick={() => onAddTo(r.item.id, ym)}>＋</button> : null}
                     </td>
                   );
                 })}
@@ -1222,6 +1222,10 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
   const [yearPick, setYearPick] = useState<string | null>(null);
   // How big the year table and the bank pages are drawn, each kept per device.
   const yearZoom = useZoom("money-year-zoom");
+  // Whether the year shows items with nothing in its months. Kept per device.
+  const [yearAll, setYearAll] = useState(false);
+  useEffect(() => { try { setYearAll(localStorage.getItem("money-year-all") === "1"); } catch {} }, []);
+  const showAll = (on: boolean) => { setYearAll(on); try { localStorage.setItem("money-year-all", on ? "1" : "0"); } catch {} };
   const banksZoom = useZoom("money-banks-zoom");
   const yearFrom = yearPick ?? nowYm;
 
@@ -1421,6 +1425,15 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
         <MonthPicker month={yearFrom} now={nowYm} onPick={(m) => setYearPick(m === nowYm ? null : m)} className="heading-pick range-pick" label={`${monthLabel(yearFrom)} to ${monthLabel(shiftMonth(yearFrom, 11))}, choose the first month`}>{stamp(yearFrom)}<span aria-hidden>–</span>{stamp(shiftMonth(yearFrom, 11))}<span className="heading-caret" aria-hidden>▾</span></MonthPicker>
       </h1>
       {yearFrom !== nowYm && <button className="btn btn-sm" onClick={() => setYearPick(null)}><span className="yr-wide">This month</span><span className="yr-narrow">Now</span></button>}
+      {/* Every item, also those with nothing in these twelve months, so a month can be filled in from its row. */}
+      {/* A table of rows, the middle one dashed: an item with nothing in these months. It fills in when shown. */}
+      <button className="btn yr-all" aria-pressed={yearAll} aria-label="Show every item" title={yearAll ? "Showing every item. Click to hide items with nothing in these months" : "Show every item, also those with nothing in these months"} onClick={() => showAll(!yearAll)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <rect x="3.5" y="4" width="17" height="4" rx="1.5" />
+          <rect className="yr-all-ghost" x="3.5" y="10" width="17" height="4" rx="1.5" strokeDasharray="2.6 2.4" />
+          <rect x="3.5" y="16" width="17" height="4" rx="1.5" />
+        </svg>
+      </button>
       <ZoomButtons z={yearZoom} what="Table" />
     </>
   );
@@ -1429,6 +1442,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
   const lineYm = (panel?.kind === "line" && panel.ym) || ym;
   const panelLine = panel?.kind === "line" ? withParts(lineYm === ym ? lines : monthLines(view.items, view.entries, view.increases, lineYm)).find((l) => l.item.id === panel.id) : undefined;
   const panelItem = panel?.kind === "item" && panel.id ? view.items.find((i) => i.id === panel.id) : undefined;
+  const panelCopy = panel?.kind === "item" && panel.copy ? view.items.find((i) => i.id === panel.copy) : undefined;
   const close = () => setPanel(null);
   const openLine = (l: Line) => setPanel({ kind: "line", id: l.item.id });
   const pick = (id: string | null) => { setScopeId(id); setPanel(null); };
@@ -1448,8 +1462,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
   return (
     <>
-      {/* The year adds from its own cells and month names, so the round button would only cover the table. */}
-      {canEdit && tab !== "year" && (
+      {canEdit && (
         <button className="btn btn-primary btn-add" onClick={() => setPanel({ kind: "item" })}>
           <svg className="add-plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
           <span className="add-text">Add income or expense</span>
@@ -1510,9 +1523,11 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} all={yearAll} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
-                  onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })} />
+                  onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })}
+                  // A month of an item's own row adds a one-time entry to that item; a loan or a computed item has no such entries, so it just opens.
+                  onAddTo={(id, m) => { const i = view.items.find((x) => x.id === id); setPanel(!view.schedules || i?.loan || i?.formula ? { kind: "item", id } : { kind: "item", id, addOn: m === nowYm ? todayISO(ctx.tz) : `${m}-01` }); }} />
                 <p className="ins-key yr-key"><span><i className="is-paid" />done</span><span><i className="is-plan" />still to come</span><span><i className="is-spill" />overdue</span></p>
               </>
             )}
@@ -1538,7 +1553,8 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
           <Panel title={panel.kind === "line" ? monthLabel(lineYm) : `${panelItem ? "Edit" : "New"} ${formKind} item`} onClose={close}>
             {panel.kind === "line"
               ? panelLine ? <MoneyLineForm key={`${panelLine.item.id}-${lineYm}-${panelLine.paid}-${panelLine.skipped}-${panelLine.actual}-${panelLine.budget}`} ctx={ctx} money={money} line={panelLine} ym={lineYm} shared={!!scope} canEdit={canEdit} onEditItem={() => setPanel({ kind: "item", id: panelLine.item.id })} onDone={close} /> : <p className="muted">This item is not in {monthLabel(lineYm)}.</p>
-              : <MoneyItemForm key={panel.again?.id ?? panel.id ?? `new-${panel.as}-${panel.date}-${sid}`} date={panel.date} ctx={ctx} money={view} scope={scope} canEdit={canEdit} existing={panelItem} again={panel.again} kind={panel.as} onKind={setFormKind} onDone={close} />}
+              : <MoneyItemForm key={panel.again?.id ?? (panel.id && `${panel.id}-${panel.addOn ?? ""}`) ?? (panel.copy ? `copy-${panel.copy}` : `new-${panel.as}-${panel.date}-${sid}`)} date={panel.date} ctx={ctx} money={view} scope={scope} canEdit={canEdit} existing={panelItem} again={panel.again} copy={panelCopy} addOn={panel.addOn} kind={panel.as} onKind={setFormKind}
+                  onCopy={panelItem ? () => setPanel({ kind: "item", copy: panelItem.id }) : undefined} onDone={close} />}
           </Panel>
         )}
       </main>

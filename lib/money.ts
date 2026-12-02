@@ -503,8 +503,9 @@ export interface YearRow { item: MoneyItem; cells: (Line | null)[]; values: numb
 /**
  * A run of months as a grid, a row for every item due in any of them. A cell counts as its expected amount,
  * and as nothing when skipped. Items that come most often are first, so a row's pattern shows how often it comes.
+ * With `all`, items with nothing in these months get an empty row too, after the rest.
  */
-export function yearRows(items: MoneyItem[], entries: MoneyEntry[], increases: Increase[], fromYm: string, months = 12): { months: string[]; rows: YearRow[] } {
+export function yearRows(items: MoneyItem[], entries: MoneyEntry[], increases: Increase[], fromYm: string, months = 12, all = false): { months: string[]; rows: YearRow[] } {
   const yms = Array.from({ length: months }, (_, n) => shiftMonth(fromYm, n));
   const cols = yms.map((ym) => new Map(monthLines(items, entries, increases, ym).map((l) => [l.item.id, l])));
   // Items of one name, type and bank are one thing to read across the year, however they were set up (an import leaves
@@ -522,7 +523,7 @@ export function yearRows(items: MoneyItem[], entries: MoneyEntry[], increases: I
       const values = cols.map((c) => round2(own.reduce((s, i) => { const l = c.get(i.id); return s + (l && !l.skipped ? expected(l) : 0); }, 0)));
       return { item, cells, values, total: round2(values.reduce((s, v) => s + v, 0)) };
     })
-    .filter((r) => r.cells.some(Boolean))
+    .filter((r) => all || r.cells.some(Boolean))
     .sort((a, b) => b.cells.filter(Boolean).length - a.cells.filter(Boolean).length || a.item.name.localeCompare(b.item.name));
   return { months: yms, rows };
 }

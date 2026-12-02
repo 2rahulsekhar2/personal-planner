@@ -976,6 +976,12 @@ p.outcome-reason { display: block; }
 /* The sections end the bar. */
 .yr-section { margin-left: auto; }
 .yr-zoom .btn:disabled { opacity: .35; cursor: default; }
+/* Every item: the dashed middle row stands for an item with nothing in these months. Faint while hidden; filled in accent when shown. */
+.yr-all { width: 36px; padding: 0; justify-content: center; }
+.yr-all .yr-all-ghost { opacity: .35; transition: opacity .2s ease, fill .2s ease, stroke-dasharray .2s ease; }
+.yr-all[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.yr-all[aria-pressed="true"] .yr-all-ghost { opacity: 1; fill: currentColor; fill-opacity: .25; stroke-dasharray: none; }
+@media (prefers-reduced-motion: reduce) { .yr-all .yr-all-ghost { transition: none; } }
 @media (max-width: 599px) { .yr-zoom { display: none; } } /* no room in the bar; a phone pinches to zoom */
 /* The grid scrolls inside itself, both ways, in what is left of the screen: the bar above it and the months' names stay where they are. */
 .yr { padding: 0; overflow: auto; max-height: calc(100dvh - var(--yr-above, 217px)); /* down to the key, with no slack under it */ min-height: 240px; overscroll-behavior: contain; background: none; border-color: transparent; box-shadow: none; }
@@ -1058,6 +1064,9 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .yr-cell:hover { outline: 1.5px solid var(--a-bd, var(--line-2)); }
 .yr-add { background: none; color: transparent; }
 .yr-add:hover, .yr-add:focus-visible { background: var(--surface-2); color: var(--muted); }
+/* A row with nothing in these months, shown with All items: its name quieter, its months showing where to add. */
+.yr tr.is-empty .yr-name { color: var(--muted); }
+.yr tr.is-empty .yr-add { color: color-mix(in srgb, var(--muted) 45%, transparent); }
 .yr-key { margin: 0; }
 @media (max-width: 899px) {
   .yr { --yr-above: 274px; } /* the bar above, and the key and the bottom bar below */
