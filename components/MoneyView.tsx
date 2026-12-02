@@ -483,9 +483,8 @@ function ZoomButtons({ z, what }: { z: ReturnType<typeof useZoom>; what: string 
   );
 }
 
-function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem, onAdd, onAddTo, onReorder, onTypeOrder, onBanks, zoom = 1, who }: {
+function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem, onAdd, onAddTo, onReorder, onTypeOrder, zoom = 1, who }: {
   view: MoneyCtx; from: string; nowYm: string; zoom?: number; canEdit: boolean; all?: boolean; onAddTo: (id: string, ym: string) => void; groupBy: (typeId: string | null) => { name: string; tone: string | null; place?: number | null };
-  onBanks: () => void;
   onLine: (id: string, ym: string) => void; onItem: (id: string) => void; onAdd: (ym: string, kind?: MoneyKind) => void;
   onReorder?: (ids: string[]) => Promise<void> | void; onTypeOrder?: (ids: string[]) => Promise<void> | void; who?: string | null;
 }) {
@@ -521,9 +520,6 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   const sums = (rs: typeof rows) => months.map((_, n) => rs.reduce((s, r) => s + r.values[n], 0));
   const now = (ym: string) => (ym === nowYm ? "is-now" : "");
   const short = (ym: string) => DateTime.fromISO(`${ym}-01`);
-  // Cash in Bank, as on the Month tab: today's balances, so only in this month's column.
-  const banks = view.banks.filter((b) => !b.archived_at);
-  const cash = months.map((ym) => (ym === nowYm ? banks.reduce((n, b) => n + Number(b.balance), 0) : 0));
   const figures = (values: number[]) => <>{values.map((v, n) => <td key={months[n]} className={now(months[n])}>{amt(v)}</td>)}<td className="yr-total">{amt(values.reduce((s, v) => s + v, 0))}</td></>;
 
   const section = (kind: MoneyKind, title: string) => {
@@ -544,18 +540,7 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
       <tbody className={kind === "income" ? "yr-in" : "yr-out"}>
         {/* A break in the table between money in and money out. */}
         {kind === "expense" && <tr className="yr-gap" aria-hidden><td colSpan={months.length + 2} /></tr>}
-        <tr className="yr-kind"><th scope="rowgroup">{title}</th>{figures(kind === "income" ? sums(own).map((v, n) => v + cash[n]) : sums(own))}</tr>
-        {kind === "income" && banks.length > 0 && (
-          <tr className="yr-cash">
-            <th scope="row"><button className="yr-name" title="Open Banks" onClick={onBanks}>Cash in Bank</button></th>
-            {months.map((ym, n) => (
-              <td key={ym} className={now(ym)}>
-                {ym === nowYm && <button className="yr-cell is-none is-paid" aria-label={`Cash in Bank, ${monthLabel(ym)}: ${inr(cash[n])} across ${banks.length} ${banks.length === 1 ? "bank" : "banks"}. Open Banks`} onClick={onBanks}>{plain.format(cash[n])}</button>}
-              </td>
-            ))}
-            <td className="yr-total">{amt(cash.reduce((s, v) => s + v, 0))}</td>
-          </tr>
-        )}
+        <tr className="yr-kind"><th scope="rowgroup">{title}</th>{figures(sums(own))}</tr>
         {own.length === 0 && <tr><th scope="row" className="yr-none">Nothing in these months</th><td colSpan={months.length + 1} /></tr>}
         {groups.map((g) => (
           <Fragment key={g.id ?? "none"}>
@@ -602,7 +587,7 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   const inSums = sums(rows.filter((r) => r.item.kind === "income"));
   const outSums = sums(rows.filter((r) => r.item.kind === "expense"));
   // In whole rupees, as shown: a few paise either way is nothing left, not "− 0".
-  const left = months.map((_, n) => Math.round(inSums[n] + cash[n] - outSums[n]));
+  const left = months.map((_, n) => Math.round(inSums[n] - outSums[n]));
   const leftAll = left.reduce((s, v) => s + v, 0);
   const signed = (v: number) => (v === 0 ? "–" : `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`);
 
@@ -690,6 +675,20 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
   type Bank = MoneyCtx["banks"][number];
   const [edit, setEdit] = useState<{ id: string; field: "name" | "balance" } | null>(null);
   const [adding, setAdding] = useState(false);
+  // Amounts left out of the Banks sums by hand, as "budget:item:month" or "actual:item:month". A what-if, so only on this device.
+  // shortcut: kept in localStorage, so not shared or synced; move to the database if it should be.
+  const [offKeys, setOffKeys] = useState<string[]>([]);
+  useEffect(() => { try { setOffKeys(JSON.parse(localStorage.getItem("money-bank-off") ?? "[]")); } catch {} }, []);
+  type Col = "budget" | "actual";
+  const offKey = (l: Line, col: Col) => `${col}:${l.item.id}:${l.dates[0]?.slice(0, 7)}`;
+  const offIn = (col: Col) => new Set(lines.filter((l) => offKeys.includes(offKey(l, col))).map((l) => l.item.id));
+  const off = { budget: offIn("budget"), actual: offIn("actual") };
+  const flipOff = (l: Line, col: Col) => {
+    const k = offKey(l, col);
+    const next = offKeys.includes(k) ? offKeys.filter((x) => x !== k) : [...offKeys, k];
+    setOffKeys(next);
+    try { localStorage.setItem("money-bank-off", JSON.stringify(next)); } catch {}
+  };
   // A shared bank is changed only by the person who added it.
   const mine = (b: Bank) => canEdit && (!b.user_id || b.user_id === ctx.userId);
   const archived = view.banks.filter((b) => b.archived_at);
@@ -720,7 +719,7 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
   const restore = (b: Bank) => write(ctx.supabase.from("money_banks").update({ archived_at: null }).eq("id", b.id), `${b.name} restored`);
   const newBank = <NewBank onAdd={add} onCancel={() => setAdding(false)} />;
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
-    b, m: bankMonth(b, lines), balance: Number(b.balance), rows: bankLedger(b, lines), tone: TONES[view.banks.indexOf(b) % TONES.length],
+    b, m: bankMonth(b, lines, off), balance: Number(b.balance), rows: bankLedger(b, lines, off), tone: TONES[view.banks.indexOf(b) % TONES.length],
   }));
   const sum = (f: (x: (typeof banks)[number]) => number) => banks.reduce((n, x) => n + f(x), 0);
   const budget = sum((x) => x.m.budget);
@@ -832,7 +831,7 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                 const part = rows.filter((r) => r.line.item.kind === kind);
                 if (!part.length) return null;
                 const verb = kind === "expense" ? "paid" : "received";
-                const total = part.reduce((n, r) => n + expected(r.line) * (r.line.skipped ? 0 : 1), 0);
+                const total = part.reduce((n, r) => n + expected(r.line) * (r.line.skipped || off.budget.has(r.line.item.id) ? 0 : 1), 0);
                 const done = part.filter((r) => r.line.paid).length;
                 const sign = kind === "income" ? "+ " : "− ";
                 const now = kind === "income" ? m.received : m.unpaid; // what this side adds to Actual
@@ -848,20 +847,26 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
                     <ol className="ledger">
                       {part.map(({ line: l, actual: after }) => {
                         // Actual counts an income once it is received, and an expense until it is paid.
-                        const counts = !l.skipped && (kind === "income" ? l.paid : !l.paid);
+                        const left = off.budget.has(l.item.id), leftActual = off.actual.has(l.item.id);
+                        // Only while Actual counts it (income received, expense not yet paid) can it be left out of Actual.
+                        const due = !l.skipped && (kind === "income" ? l.paid : !l.paid);
+                        const outActual = due && leftActual;
                         return (
-                          <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
+                          <li key={l.item.id} className={`ledger-row is-${l.item.kind} ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""} ${left ? "is-off" : ""} ${outActual ? "is-off-actual" : ""}`}>
                             <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? `mark not ${verb}` : `mark ${verb}`}`} onClick={() => onToggle(l)}>
                               {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                             </button>
                             <button className="ledger-what" onClick={() => onOpen(l)}>
                               <span className="ledger-name">{l.item.name}</span>
-                              <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? `, ${verb}` : ""}</span>
+                              <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : left && outActual ? ", left out" : left ? ", left out of budget" : outActual ? ", left out of actual" : l.paid ? `, ${verb}` : ""}</span>
                             </button>
-                            <span className="ledger-amt" aria-label={`Budget ${sign}${inr(expected(l))}`}>{sign}{inr(expected(l))}</span>
+                            {/* Pressed, an amount is struck through and left out of its column's sums on this tab; pressed again, it counts. */}
+                            <button className="ledger-amt" disabled={l.skipped} aria-pressed={left} aria-label={`${l.item.name}, budget ${sign}${inr(expected(l))}: ${left ? "count it again" : "leave out of the budget"}`} title={left ? "Count it again" : "Leave out of the budget"} onClick={() => flipOff(l, "budget")}>{sign}{inr(expected(l))}</button>
                             {/* Actual, with its running balance under it, small. */}
                             <span className="ledger-bal">
-                              <span className={counts ? "" : "is-none"} aria-label={counts ? `Actual ${sign}${inr(expected(l))}` : "Not in actual"}>{counts ? `${sign}${inr(expected(l))}` : "–"}</span>
+                              {due
+                                ? <button className="ledger-act" aria-pressed={leftActual} aria-label={`${l.item.name}, actual ${sign}${inr(expected(l))}: ${leftActual ? "count it again" : "leave out of the actual"}`} title={leftActual ? "Count it again" : "Leave out of the actual"} onClick={() => flipOff(l, "actual")}>{sign}{inr(expected(l))}</button>
+                                : <span className="is-none" aria-label="Not in actual">–</span>}
                               <small className={`ledger-run ${after < 0 ? "is-neg" : ""}`} aria-label={`balance then ${signed(after)}`}>{signed(after)}</small>
                             </span>
                           </li>
@@ -1292,11 +1297,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
     );
   }
 
-  // Cash in Bank: what the banks hold now, from the Banks tab, as income already in hand. Only this month: a balance is today's.
-  const cashBanks = ym === nowYm ? view.banks.filter((b) => !b.archived_at) : [];
-  const cash = cashBanks.reduce((n, b) => n + Number(b.balance), 0);
-  const lineIncome = totals(lines, "income");
-  const income = { ...lineIncome, budget: lineIncome.budget + cash, actual: lineIncome.actual + cash };
+  const income = totals(lines, "income");
   const spend = totals(lines, "expense");
   const bankAt = new Map(view.banks.map((b, n) => [b.id, { name: b.name, tone: TONES[n % TONES.length] }]));
   const typeName = new Map(view.types.map((t) => [t.id, t.name]));
@@ -1533,18 +1534,6 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
                 {scope && <Requests ctx={ctx} money={money} scope={scope} canEdit={canEdit} onAgain={(p) => setPanel({ kind: "item", id: p.item_id ?? undefined, again: p })} />}
 
                 {head("Income", "income")}
-                {cashBanks.length > 0 && (
-                  <ul className="task-list money-lines card cash-line">
-                    <li className="task-row">
-                      <span className="kit-mono is-none" aria-hidden>₹</span>
-                      <button className="task-main" onClick={() => setTab("banks")} aria-label={`Cash in Bank, ${inr(cash)}: open Banks`}>
-                        <span className="task-title">Cash in Bank</span>
-                        <span className="task-due line-meta">{cashBanks.length === 1 ? cashBanks[0].name : `${cashBanks.length} banks`}, from Banks</span>
-                      </button>
-                      <span className="money-amt"><strong>{cash < 0 ? "− " : ""}{inr(Math.abs(cash))}</strong></span>
-                    </li>
-                  </ul>
-                )}
                 <Lines onReorder={onReorder} groupBy={groupBy} lines={lines.filter((l) => l.item.kind === "income")} meta={new Set(lines.filter((l) => l.item.kind === "income").map((l) => l.item.type_id)).size > 1 ? bankOnly : meta} onToggle={togglePaid} onOpen={openLine} locked={!canEdit} empty={`No income in ${monthLabel(ym)}.`} />
                 </div>
                 <div className="month-main">
@@ -1556,7 +1545,7 @@ export default function MoneyView({ ctx, money, circles, openItem }: { ctx: Plan
 
             {tab === "year" && (
               <>
-                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} all={yearAll} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder} onBanks={() => setTab("banks")}
+                <Year view={view} from={yearFrom} nowYm={nowYm} canEdit={canEdit} all={yearAll} groupBy={groupBy} onReorder={onReorder} zoom={yearZoom.zoom} who={ctx.userId} onTypeOrder={onTypeOrder}
                   onLine={(id, m) => setPanel({ kind: "line", id, ym: m })} onItem={(id) => setPanel({ kind: "item", id })}
                   onAdd={(m, kind) => setPanel({ kind: "item", as: kind, date: m === nowYm ? todayISO(ctx.tz) : `${m}-01` })}
                   // A month of an item's own row adds a one-time entry to that item; a loan or a computed item has no such entries, so it just opens.

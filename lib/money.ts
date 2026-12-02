@@ -425,18 +425,23 @@ export function bankPosition(bank: Pick<Bank, "id" | "balance">, lines: Line[]) 
  *   budget: the plan. The balance entered, plus every income, minus every expense.
  *   actual: what is really there. The balance, plus the income marked received, minus the expenses not yet marked
  *           paid (one marked paid has left the bank already, so it no longer counts against it).
- * A skipped item counts in neither.
+ * A skipped item counts in neither. One left out by hand on the Banks tab (item ids in `off`) is left out of
+ * that one: `off.budget` of the plan, `off.actual` of Actual.
  */
-export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[]) {
+export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[], off: BankOff = NO_OFF) {
   const live = lines.filter((l) => l.item.bank_id === bank.id && !l.skipped);
-  const add = (f: (l: Line) => boolean) => round2(live.filter(f).reduce((n, l) => n + expected(l), 0));
+  const add = (f: (l: Line) => boolean, out: ReadonlySet<string>) => round2(live.filter((l) => f(l) && !out.has(l.item.id)).reduce((n, l) => n + expected(l), 0));
   const balance = Number(bank.balance);
-  const income = add((l) => l.item.kind === "income");
-  const expense = add((l) => l.item.kind === "expense");
-  const received = add((l) => l.item.kind === "income" && l.paid);
-  const unpaid = add((l) => l.item.kind === "expense" && !l.paid);
+  const income = add((l) => l.item.kind === "income", off.budget);
+  const expense = add((l) => l.item.kind === "expense", off.budget);
+  const received = add((l) => l.item.kind === "income" && l.paid, off.actual);
+  const unpaid = add((l) => l.item.kind === "expense" && !l.paid, off.actual);
   return { balance, income, expense, received, unpaid, budget: round2(balance + income - expense), actual: round2(balance + received - unpaid) };
 }
+
+/** Items left out by hand on the Banks tab, by item id: of the plan (`budget`), of Actual (`actual`). */
+export interface BankOff { budget: ReadonlySet<string>; actual: ReadonlySet<string> }
+const NO_OFF: BankOff = { budget: new Set(), actual: new Set() };
 
 export interface LedgerRow {
   line: Line;
@@ -448,9 +453,9 @@ export interface LedgerRow {
 /**
  * A bank's month as a passbook page: from the balance entered, what comes in, then what goes out, each in date
  * order, with what the bank holds after each: by the plan (`balance`), and by Actual's rule (`actual`: an income
- * once received, an expense until paid). Skipped items move neither. The last of each is bankMonth's budget and actual.
+ * once received, an expense until paid). Skipped items move neither; one in `off` moves only the other. The last of each is bankMonth's budget and actual.
  */
-export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): LedgerRow[] {
+export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[], off: BankOff = NO_OFF): LedgerRow[] {
   let balance = Number(bank.balance);
   let actual = balance;
   return lines
@@ -458,9 +463,10 @@ export function bankLedger(bank: Pick<Bank, "id" | "balance">, lines: Line[]): L
     .map((l) => ({ l, date: l.dates[0] ?? "" }))
     .sort((a, b) => (a.l.item.kind === b.l.item.kind ? 0 : a.l.item.kind === "income" ? -1 : 1) || a.date.localeCompare(b.date))
     .map(({ l, date }) => {
-      const amount = l.skipped ? 0 : round2(l.item.kind === "income" ? expected(l) : -expected(l));
+      const signed = l.skipped ? 0 : round2(l.item.kind === "income" ? expected(l) : -expected(l));
+      const amount = off.budget.has(l.item.id) ? 0 : signed;
       balance = round2(balance + amount);
-      if (l.item.kind === "income" ? l.paid : !l.paid) actual = round2(actual + amount);
+      if ((l.item.kind === "income" ? l.paid : !l.paid) && !off.actual.has(l.item.id)) actual = round2(actual + signed);
       return { line: l, date, amount, balance, actual };
     });
 }
