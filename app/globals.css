@@ -973,6 +973,9 @@ p.outcome-reason { display: block; }
   /* Room enough for the expense groups to sit in two columns beside the income. */
   .main:not(.has-panel) .money-groups { display: block; columns: 2; column-gap: 10px; }
   .main:not(.has-panel) .money-groups > .money-group { break-inside: avoid; margin-bottom: 10px; }
+  /* The income at the side is one narrow column: its groups stay stacked, else names and sums get crushed. */
+  .main:not(.has-panel) .month-side .money-groups { display: flex; columns: auto; }
+  .main:not(.has-panel) .month-side .money-groups > .money-group { margin-bottom: 0; }
 }
 /* One bar above the page, as on the Time side: arrows and the months on show on the left, the sections on the right.
    Whose budget is the line of chips under it. */
@@ -1066,6 +1069,9 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .yr-name { display: block; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; font-size: 11.5px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
 .yr-type th { font-size: 12px; white-space: normal; }
 .yr-name:hover { color: var(--accent-text); }
+/* Cash in Bank: not an item but what the banks hold, so set apart in italic, with a rule under it before the items. */
+.yr .yr-cash :is(th, td) { border-bottom: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
+.yr .yr-cash .yr-name { font-style: italic; color: var(--ok); }
 .yr-cell, .yr-add { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; min-height: 20px; padding: 0 6px; border: 0; border-radius: 6px; cursor: pointer; }
 /* Under a finger the cells keep a height that can be hit. */
 @media (pointer: coarse) { .yr-cell, .yr-add { min-height: 30px; } }
@@ -1215,6 +1221,8 @@ button.yr-month:hover { background: var(--surface-2); color: var(--ink); }
 .page:has(.carry) .yr { max-height: none; }
 .money-plan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
 .money-lines.card { padding: 4px 16px; }
+/* Cash in Bank: always there, already in hand, so a mark where the tick would be. */
+.cash-line .kit-mono { width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
 .page .empty.card { margin: 0; }
 .money-amt { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; text-align: right; }
 .money-amt span { font-size: 12px; color: var(--muted); }
@@ -1616,10 +1624,13 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .formula-keys .btn { min-width: 40px; }
 .formula-figure input { flex: 1; min-width: 96px; }
 .formula-now { margin: 10px 0 0; }
-/* A computed line's parts in the month: indented under it, quieter, with no tick of their own. */
-.money-lines .line-part { padding: 4px 0 4px 44px; border-bottom-style: dashed; }
-.money-lines .line-part .task-title { font-size: 13px; color: var(--ink-2); }
-.money-lines .line-part .money-amt { font-size: 13px; color: var(--ink-2); }
+/* A computed line's parts in the month: a quiet breakdown under it, hung off a rule, with no tick of their own. */
+.money-lines .line-part { gap: 8px; margin-left: 34px; padding: 2px 0 2px 12px; border-bottom: 0; border-left: 2px solid var(--line); }
+.money-lines .line-part:has(+ :not(.line-part)), .money-lines .line-part:last-child { margin-bottom: 8px; }
+.money-lines .task-row:has(+ .line-part) { border-bottom: 0; }
+.money-lines .line-part .task-main { padding: 0; }
+.money-lines .line-part .task-title { font-size: 13px; font-weight: 400; color: var(--muted); }
+.money-lines .line-part .money-amt span { font-size: 13px; color: var(--ink-2); }
 .items-row > .kit-mono.items-fix { border-color: var(--warn); color: var(--warn); }
 .items-row .money-amt { min-width: 84px; } /* so the bars end in one line */
 /* The item form, drawn: a wide switch for which way the money moves, marks on the choices, a large amount. */
