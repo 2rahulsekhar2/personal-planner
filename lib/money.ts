@@ -503,7 +503,8 @@ export interface YearRow { item: MoneyItem; cells: (Line | null)[]; values: numb
 /**
  * A run of months as a grid, a row for every item due in any of them. A cell counts as its expected amount,
  * and as nothing when skipped. Items that come most often are first, so a row's pattern shows how often it comes.
- * With `all`, items with nothing in these months get an empty row too, after the rest.
+ * With `all`, items with nothing in these months get an empty row too, after the rest; not an item used in a
+ * formula, which counts only through the item that uses it.
  */
 export function yearRows(items: MoneyItem[], entries: MoneyEntry[], increases: Increase[], fromYm: string, months = 12, all = false): { months: string[]; rows: YearRow[] } {
   const yms = Array.from({ length: months }, (_, n) => shiftMonth(fromYm, n));
@@ -514,8 +515,9 @@ export function yearRows(items: MoneyItem[], entries: MoneyEntry[], increases: I
   const rowKey = (i: MoneyItem) => (i.formula || i.loan ? null : `${i.kind}|${i.circle_id ?? ""}|${i.name.trim().toLowerCase()}|${i.type_id}|${i.bank_id}`);
   const same = new Map<string, MoneyItem[]>();
   for (const i of items) { const k = rowKey(i); if (k) same.set(k, [...(same.get(k) ?? []), i]); }
+  const parts = all ? partIds(items) : new Set<string>();
   const rows = items
-    .filter((item) => { const k = rowKey(item); return !k || same.get(k)![0] === item; })
+    .filter((item) => { const k = rowKey(item); return !parts.has(item.id) && (!k || same.get(k)![0] === item); })
     .map((item): YearRow => {
       const k = rowKey(item);
       const own = k ? same.get(k)! : [item];

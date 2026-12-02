@@ -370,6 +370,12 @@ describe("the year's rows of one name", () => {
     expect(rows[1].cells.every((c) => c === null)).toBe(true);
     expect(rows[1].total).toBe(0);
   });
+
+  it("leaves out items used in a formula, even when all are asked for", () => {
+    const part = item({ id: "x", name: "Part", amount: 100, start_date: "2026-11-05" });
+    const sum = item({ id: "s", name: "Sum", amount: 0, start_date: "2026-11-05", formula: [{ t: "item", id: "x" }] });
+    expect(yearRows([part, sum], [], [], "2026-11", 12, true).rows.map((r) => r.item.id)).toEqual(["s"]);
+  });
 });
 
 describe("a computed item", () => {
