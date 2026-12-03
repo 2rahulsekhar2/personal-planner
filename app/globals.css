@@ -278,6 +278,7 @@ button.avatar:hover { background: var(--accent-hover); }
 .panel {
   width: 400px; flex-shrink: 0; background: var(--surface); border-left: 1px solid var(--line);
   height: calc(100vh - 59px); position: sticky; top: 59px; overflow-y: auto; outline: none;
+  z-index: 10; /* above the week grid's cards, so the timeline beside the panel is never covered */
 }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .panel-head h2 { font-size: 17px; }
@@ -875,6 +876,22 @@ textarea { resize: vertical; }
 .step-mark { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1.5px dashed var(--line-2); color: var(--muted); transition: background-color .2s, border-color .2s; }
 .step.is-set .step-mark { border: 1.5px solid var(--a-bd); background: var(--a-bg); color: var(--a-ink); }
 .step .status-pick { grid-template-columns: 1fr 1fr; }
+/* Repeat and Reminder sit inside When, on their own inset panel so they read apart from the date and time. */
+.when-more { display: flex; flex-direction: column; margin-top: 6px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+/* A setting row: icon, name, what it is set to (accent once set), and a chevron that turns as it opens. */
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 14px; cursor: pointer; color: var(--ink-2); }
+.setting-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.setting-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.setting-name { font-weight: 600; color: var(--ink); }
+.setting-value { flex: 1; min-width: 0; text-align: right; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setting-value.is-set { color: var(--accent-text); font-weight: 600; }
+.setting-chev { flex-shrink: 0; color: var(--muted); transition: rotate .18s ease; }
+.setting.is-open .setting-chev { rotate: 90deg; }
+.setting-body { padding: 2px 14px 14px; }
+/* The row already names the picker, so its own heading is kept for screen readers only. */
+.setting-body > fieldset > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .setting-chev { transition: none; } }
 .step .chips-xs, .step .time-row, .step .subform, .step .day-bar-wrap, .step .hint { margin-top: 0; }
 /* Saving a typed activity: the chip opens into the colours, and choosing one saves it. */
 .chips-xs .chip.type-colors { min-height: 34px; padding: 0 4px 0 8px; cursor: default; }

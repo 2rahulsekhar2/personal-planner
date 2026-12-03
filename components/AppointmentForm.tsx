@@ -4,7 +4,7 @@ import { DateTime } from "luxon";
 import type { PlannerCtx } from "./usePlanner";
 import { APPT_FIELDS } from "./usePlanner";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
-import { splitReminders, tidyReminders } from "@/lib/types";
+import { remindersSaid, splitReminders, tidyReminders } from "@/lib/types";
 import ReminderChips from "./ReminderChips";
 import { ColorPicker } from "./ActivityTypesView";
 import { findConflicts, isOverlapError } from "@/lib/conflicts";
@@ -14,7 +14,7 @@ import { choiceFromSeries, describeRule, expandRule, storedRule, toRule, NO_REPE
 import RepeatPicker from "./RepeatPicker";
 import { isGoogleMapsUrl } from "@/lib/maps";
 import DayBar from "./DayBar";
-import { Named, Step } from "./FormBits";
+import { Named, Setting, Step } from "./FormBits";
 import { ScheduleTimeline } from "./ScheduleTimeline";
 
 interface OccReview {
@@ -72,6 +72,7 @@ export default function AppointmentForm({
   const remind = splitReminders(reminders);
   const [team] = useState(existing?.team ?? ""); // no longer editable; an older appointment keeps what it has
   const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [opened, setOpened] = useState<"repeat" | "reminder" | null>(null); // which When setting is open; one at a time
   // Repeat: how often, on which days, and how it ends. On an existing series it is loaded when "this and following" is chosen.
   const [rep, setRep] = useState<RepeatChoice>(NO_REPEAT);
   const repeat = !!rep.freq;
@@ -528,6 +529,23 @@ export default function AppointmentForm({
           {/* The day as a bar: what is already booked, and this appointment outlined among it. */}
           {interval.valid && <DayBar appts={sameDay} typeById={typeById} day={date} tz={tz} ghost={{ from: interval.start, to: interval.end }} />}
           {interval.valid && interval.nextDay && start !== end && <p className="hint">Ends the next day, {interval.end.toFormat("ccc d LLL, h:mm a")}.</p>}
+          {/* How often it comes back and when to be told, set apart from the date and time above. */}
+          <div className="when-more">
+            {(!existing || (scope === "series" && loadedRep !== null)) && (
+              <Setting icon="repeat" name="Repeat" value={repeat ? describeRule(rule) : "Never"} set={repeat} open={opened === "repeat"} onToggle={() => setOpened(opened === "repeat" ? null : "repeat")}>
+                <RepeatPicker
+                  value={rep} onChange={setRep} date={date} startTime={start} endTime={end} tz={tz} noun="appointment"
+                  note={rebuild && <span className="hint">Saving replaces this appointment and the ones after it with this new run. Earlier ones stay as they are.</span>}
+                />
+              </Setting>
+            )}
+            <Setting icon="bell" name="Reminder" value={remindersSaid(reminders)} set={reminders.length > 0} open={opened === "reminder"} onToggle={() => setOpened(opened === "reminder" ? null : "reminder")}>
+              <fieldset className="field">
+                <legend>Reminder</legend>
+                <ReminderChips value={reminders} onChange={setReminders} many={ctx.manyReminders} />
+              </fieldset>
+            </Setting>
+          </div>
         </Step>
 
         <Step icon="pin" name="Where" set={!!placeName}>
@@ -596,7 +614,7 @@ export default function AppointmentForm({
           </Step>
         )}
 
-        <Step icon="more" name="More" set={status === "tentative" || reminders.length > 0 || repeat || !!notes.trim()}>
+        <Step icon="more" name="More" set={status === "tentative" || !!notes.trim()}>
           <div className="stack">
             {/* Each choice carries a sample of how the appointment will be drawn on the calendar: solid, or dashed. */}
             <fieldset className="field">
@@ -610,16 +628,6 @@ export default function AppointmentForm({
                 ))}
               </div>
             </fieldset>
-            <fieldset className="field">
-              <legend><Named icon="bell">Reminder</Named></legend>
-              <ReminderChips value={reminders} onChange={setReminders} many={ctx.manyReminders} />
-            </fieldset>
-            {(!existing || (scope === "series" && loadedRep !== null)) && (
-              <RepeatPicker
-                value={rep} onChange={setRep} date={date} startTime={start} endTime={end} tz={tz} noun="appointment"
-                note={rebuild && <span className="hint">Saving replaces this appointment and the ones after it with this new run. Earlier ones stay as they are.</span>}
-              />
-            )}
             <label className="field"><span><Named icon="note">Notes</Named></span><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
           </div>
         </Step>

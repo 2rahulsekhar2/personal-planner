@@ -121,6 +121,12 @@ export function reminderShort(minutes: number): string {
   return p ? `${p.amount} ${{ minutes: "min", hours: "h", days: "d" }[p.unit]}` : "At start";
 }
 
+/** Reminders said in one line: "None", "When due", "15 min, 1 h before". `zero` names the reminder at the time itself. */
+export function remindersSaid(list: number[], zero = "At start"): string {
+  if (!list.length) return "None";
+  return list.map((m) => (m > 0 ? reminderShort(m) : zero)).join(", ") + (list.some((m) => m > 0) ? " before" : "");
+}
+
 // One appointment or task holds up to this many reminders. The database allows the same: one, and four more.
 export const MAX_REMINDERS = 5;
 

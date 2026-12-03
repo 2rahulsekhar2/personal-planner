@@ -42,3 +42,24 @@ export function Named({ icon, children }: { icon: keyof typeof PATHS; children: 
     </span>
   );
 }
+
+/**
+ * One setting as a row that says what it is set to ("Repeat · Every week on Fri"); pressing it opens the picker
+ * below. A form keeps one open at a time, so a stack of them reads as a short list rather than a wall of chips.
+ */
+export function Setting({ icon, name, value, set, open, onToggle, children }: {
+  icon: keyof typeof PATHS; name: string; value: string; set: boolean; open: boolean; onToggle: () => void; children: React.ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={`setting ${open ? "is-open" : ""}`}>
+      <button type="button" className="setting-row" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        <Pic icon={icon} />
+        <span className="setting-name">{name}</span>
+        <span className={`setting-value ${set ? "is-set" : ""}`}>{value}</span>
+        <svg className="setting-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+      {open && <div className="setting-body" id={id}>{children}</div>}
+    </div>
+  );
+}
