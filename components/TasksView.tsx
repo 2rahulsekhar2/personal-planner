@@ -3,7 +3,9 @@ import { useState } from "react";
 import { DateTime } from "luxon";
 import type { PlannerCtx } from "./usePlanner";
 import type { Task } from "@/lib/types";
-import { fmtClock, isTaskOverdue, relativeDayLabel } from "@/lib/time";
+import { fmtClock, isTaskOverdue, todayISO } from "@/lib/time";
+import { daysBetween } from "@/lib/occasions";
+import DateRow from "./DateRow";
 
 export default function TasksView({ ctx, onOpen, onNew }: { ctx: PlannerCtx; onOpen: (id: string) => void; onNew: () => void }) {
   const { tasks, tz } = ctx;
@@ -21,29 +23,22 @@ export default function TasksView({ ctx, onOpen, onNew }: { ctx: PlannerCtx; onO
     setBusy(null);
   }
 
+  const today = todayISO(tz);
   const Row = ({ t }: { t: Task }) => {
     const od = isTaskOverdue(t, tz);
-    const due = DateTime.fromISO(t.due_date);
     const bell = t.notify_at && t.state === "pending" ? DateTime.fromISO(t.notify_at).setZone(tz) : null;
+    const late = daysBetween(t.due_date, today);
     return (
-      <li className={`task-row ${od ? "is-overdue" : ""} ${t.state !== "pending" ? "is-done" : ""}`}>
+      <li className="date-item">
         {t.state === "pending" ? (
           <button className="task-check" aria-label={`Mark “${t.title}” done`} disabled={busy === t.id} onClick={() => complete(t)} />
         ) : (
           <span className="task-check is-checked" aria-hidden>{t.state === "completed" ? "✓" : "–"}</span>
         )}
-        {/* The due date as a calendar leaf, red once it has passed. */}
-        <span className="line-date" role="img" aria-label={`${od ? "Overdue, " : ""}${relativeDayLabel(t.due_date, tz)}`}><strong>{due.toFormat("d")}</strong><span>{due.toFormat("LLL")}</span></span>
-        <button className="task-main" onClick={() => onOpen(t.id)}>
-          <span className="task-title">{t.title}</span>
-          {(t.due_time || bell || t.state === "dismissed") && (
-            <span className="task-due line-meta">
-              {t.due_time && fmtClock(t.due_time)}
-              {bell && <span className="task-bell" title="Reminder"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 0 0 4 0" /></svg>{bell.toFormat("ccc h:mm a")}</span>}
-              {t.state === "dismissed" && "Dismissed"}
-            </span>
-          )}
-        </button>
+        {/* The due date as a date block: red once it has passed, faded once done. */}
+        <DateRow date={t.due_date} today={today} late={od} faded={t.state !== "pending"} onClick={() => onOpen(t.id)} title={t.title}
+          detail={[DateTime.fromISO(t.due_date).toFormat("cccc"), t.due_time ? fmtClock(t.due_time) : "Any time", bell && `Reminder ${bell.toFormat("ccc h:mm a")}`].filter(Boolean).join(" · ")}
+          when={t.state === "completed" ? "Done" : t.state === "dismissed" ? "Dismissed" : od && late > 0 ? `${late} day${late > 1 ? "s" : ""} late` : od ? "Late" : undefined} />
       </li>
     );
   };
@@ -54,27 +49,27 @@ export default function TasksView({ ctx, onOpen, onNew }: { ctx: PlannerCtx; onO
     <div className="page">
       <div className="page-head">
         <h1>Tasks</h1>
-        <button className="btn btn-primary" onClick={onNew}>＋ New task</button>
+        <button className="btn btn-primary" onClick={onNew}>New task</button>
       </div>
 
       {overdue.length > 0 && (
-        <section className="card card-alert">
-          <div className="page-head line-head"><h2>Overdue</h2>{dots(overdue, "is-late")}</div>
-          <ul className="task-list">{overdue.map((t) => <Row key={t.id} t={t} />)}</ul>
+        <section className="date-section">
+          <h2>Overdue {dots(overdue, "is-late")}</h2>
+          <ul className="date-list">{overdue.map((t) => <Row key={t.id} t={t} />)}</ul>
         </section>
       )}
 
-      <section className="card">
-        <div className="page-head line-head"><h2>To do</h2>{dots(pending, "")}</div>
-        {pending.length === 0 ? <p className="empty">Nothing waiting.</p> : <ul className="task-list">{pending.map((t) => <Row key={t.id} t={t} />)}</ul>}
+      <section className="date-section">
+        <h2>To do {dots(pending, "")}</h2>
+        {pending.length === 0 ? <div className="card empty"><p>Nothing waiting.</p></div> : <ul className="date-list">{pending.map((t) => <Row key={t.id} t={t} />)}</ul>}
       </section>
 
       {done.length > 0 && (
-        <section className="card">
+        <section className="date-section">
           <button className="disclosure page-head line-head" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
             <span className="line-title">Done</span>{dots(done, "is-paid")}<span aria-hidden>{showDone ? "▾" : "▸"}</span>
           </button>
-          {showDone && <ul className="task-list">{done.map((t) => <Row key={t.id} t={t} />)}</ul>}
+          {showDone && <ul className="date-list">{done.map((t) => <Row key={t.id} t={t} />)}</ul>}
         </section>
       )}
     </div>

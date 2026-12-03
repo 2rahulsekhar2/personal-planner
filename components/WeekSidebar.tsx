@@ -5,6 +5,7 @@ import { fmtRange, fmtShortTime, isTaskOverdue, relativeDayLabel, weekFromToday 
 import { TaskChip, visibleAppointments } from "./WeekView";
 import DayBar from "./DayBar";
 import { MonthGrid } from "./DayPicker";
+import { fallsOn } from "@/lib/occasions";
 
 export default function WeekSidebar({
   ctx, day, setDay, onOpen, onOpenTask, dayView,
@@ -38,7 +39,8 @@ export default function WeekSidebar({
             <button className="icon-btn" aria-label="Next month" onClick={() => setDay(d.plus({ months: 1 }).toISODate()!)}>›</button>
           </div>
         </div>
-        <MonthGrid month={d} tz={tz} mark={(x) => ((dayView ? +x === +d.startOf("day") : x >= ws && x < we) ? "is-week" : "")} onPick={setDay} />
+        {/* A dot under each date with a birthday or other occasion. */}
+        <MonthGrid month={d} tz={tz} mark={(x) => `${(dayView ? +x === +d.startOf("day") : x >= ws && x < we) ? "is-week" : ""} ${ctx.occasions?.some((o) => fallsOn(o, x.toISODate()!)) ? "has-occasion" : ""}`} onPick={setDay} />
       </section>
 
       {!dayView && <section className="card">

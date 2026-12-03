@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { deviceTimeZone } from "@/lib/time";
 import { useTabSync } from "./useTabSync";
 import type { ActivityType, Appointment, Place, Profile, Task } from "@/lib/types";
+import type { Occasion } from "@/lib/occasions";
 
 export const APPT_FIELDS =
   "id, user_id, activity_type_id, place_id, series_id, title, starts_at, ends_at, status, team, notes, reminder_minutes";
@@ -33,6 +34,8 @@ export function usePlanner() {
   const [manyReminders, setManyReminders] = useState(false);
   // True once tasks can remind every hour (0028_hourly_reminders.sql).
   const [hourly, setHourly] = useState(false);
+  // Birthdays and other yearly days; null until the database has them (0029_occasions.sql).
+  const [occasions, setOccasions] = useState<Occasion[] | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [types, setTypes] = useState<ActivityType[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
@@ -64,12 +67,15 @@ export function usePlanner() {
     const since = DateTime.now().minus({ days: 60 }).toISODate();
     const loadTasks = (fields: string) =>
       supabase.from("tasks").select(fields).or(`state.eq.pending,due_date.gte.${since}`).order("due_date").order("due_time", { nullsFirst: true });
-    const [p, t, pl, firstTasks] = await Promise.all([
+    const [p, t, pl, firstTasks, oc] = await Promise.all([
       supabase.from("profiles").select("user_id, time_zone, default_reminder_minutes, show_cancelled").maybeSingle(),
       supabase.from("activity_types").select("id, user_id, name, color, archived_at").order("name"),
       supabase.from("places").select("id, user_id, name, maps_url, notes, archived_at").order("name"),
       loadTasks(`${TASK_FIELDS}, circle_id, assignee_id, completed_by, series_id, extra_notify_at, hourly`),
+      supabase.from("occasions").select("id, user_id, circle_id, name, kind, month, day, year, remind_days, notes").order("month").order("day"),
     ]);
+    // No table yet: the feature stays hidden rather than failing the load.
+    setOccasions(oc.error ? null : ((oc.data ?? []) as Occasion[]));
     // A later migration that has not been run makes the newest shape fail: step back one migration at a time.
     let tk = firstTasks;
     setHourly(!tk.error);
@@ -206,6 +212,7 @@ export function usePlanner() {
     replies,
     manyReminders,
     hourly,
+    occasions,
     profile,
     setProfile,
     tz,

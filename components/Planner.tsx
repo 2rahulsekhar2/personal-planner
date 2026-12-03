@@ -14,6 +14,11 @@ import SettingsView from "./SettingsView";
 import AppointmentForm from "./AppointmentForm";
 import AppointmentDetails from "./AppointmentDetails";
 import TaskForm from "./TaskForm";
+import OccasionForm from "./OccasionForm";
+import OccasionsView from "./OccasionsView";
+import AppointmentsView from "./AppointmentsView";
+import ListsNav, { LIST_KEYS, type ListKey } from "./ListsNav";
+import { iconOf, nextDate, whatItIs } from "@/lib/occasions";
 import Panel from "./Panel";
 import { useNotificationStatus, STATUS_LABEL } from "./NotificationBadge";
 import AccountMenu from "./AccountMenu";
@@ -29,7 +34,7 @@ import { linesDueOn, monthLines, type Line, type MoneyItem } from "@/lib/money";
 import SearchDialog, { type Hit } from "./SearchDialog";
 import type { Appointment, Task } from "@/lib/types";
 
-export type View = "week" | "agenda" | "hours" | "tasks" | "types" | "places" | "settings" | "circles" | "activity";
+export type View = "week" | "agenda" | "hours" | "tasks" | "types" | "places" | "settings" | "circles" | "activity" | "occasions" | "appointments";
 
 export type PanelState =
   | { kind: "new-appt"; typeId?: string; date?: string; start?: string; end?: string }
@@ -37,6 +42,8 @@ export type PanelState =
   | { kind: "appt"; id: string }
   | { kind: "new-task"; date?: string; time?: string }
   | { kind: "edit-task"; id: string }
+  | { kind: "new-occasion" }
+  | { kind: "edit-occasion"; id: string }
   | null;
 
 // Week / Day / Hours switch, shown in the calendar toolbars.
@@ -51,12 +58,16 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
   );
 }
 
-type AddKey = "event" | "task" | "activity" | "place" | "circles" | "log";
+type AddKey = "event" | "task" | "new-occasion" | "appointments" | "tasks" | "occasion" | "activity" | "place" | "circles" | "log";
 // The Add menu has two tiers: what goes on the calendar (appointment, task), then what those draw on:
 // your activities, your places, and the circles of people you plan with.
 const ADD_ITEMS: { key: AddKey; label: string; hint?: string; icon: React.ReactNode }[] = [
   { key: "event", label: "Appointment", hint: "A booked time", icon: <><rect x="3" y="4.5" width="18" height="16" rx="3" /><path d="M8 2.5v4M16 2.5v4M3 9.5h18" /></> },
   { key: "task", label: "Task", hint: "Something to do", icon: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="M8 12.5l2.8 2.8L16 9.5" /></> },
+  { key: "new-occasion", label: "Occasion", hint: "Once a year", icon: <><path d="M4 10.5h16v9.5H4zM3 7h18v3.5H3zM12 7v13" /><path d="M12 7c-1.5-3.5-5.5-3.5-5.5-1.25S10 7 12 7zM12 7c1.5-3.5 5.5-3.5 5.5-1.25S14 7 12 7z" /></> },
+  { key: "appointments", label: "Appointments", icon: <><rect x="3" y="4.5" width="18" height="16" rx="3" /><path d="M8 2.5v4M16 2.5v4M3 9.5h18M7.5 14h4M7.5 17h7" /></> },
+  { key: "tasks", label: "Tasks", icon: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="M8 12.5l2.8 2.8L16 9.5" /></> },
+  { key: "occasion", label: "Occasions", icon: <><path d="M4 10.5h16v9.5H4zM3 7h18v3.5H3zM12 7v13" /><path d="M12 7c-1.5-3.5-5.5-3.5-5.5-1.25S10 7 12 7zM12 7c1.5-3.5 5.5-3.5 5.5-1.25S14 7 12 7z" /></> },
   { key: "activity", label: "Activities", icon: <><path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-8.5 8.5a1.5 1.5 0 0 1-2.1 0L3 12z" /><circle cx="7.5" cy="7.5" r="1.2" /></> },
   { key: "place", label: "Places", icon: <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></> },
   { key: "circles", label: "Circles", icon: <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16.5 11a3 3 0 1 0 0-6M17.5 14.6a5.5 5.5 0 0 1 4 5.4" /> },
@@ -111,7 +122,7 @@ export default function Planner() {
   const inScope = (x: { user_id: string; circle_id?: string | null; participants?: { user_id: string }[]; assignee_id?: string | null }) =>
     circle ? x.circle_id === circle.id && (!face || x.user_id === face) : isMine(x);
   // The calendar views read through this; everything else (forms, the Tasks page) keeps the full context.
-  const viewCtx = { ...ctx, appointments: appointments.filter(inScope), tasks: tasks.filter(inScope) };
+  const viewCtx = { ...ctx, appointments: appointments.filter(inScope), tasks: tasks.filter(inScope), occasions: ctx.occasions?.filter(inScope) ?? null };
   const myTasks = tasks.filter(isMine);
   // Who may mark a task done: its creator; or, on a shared task that is for me or for anyone, a member who is not a viewer.
   const mayFinish = (t: { user_id: string; circle_id?: string | null; assignee_id?: string | null }) =>
@@ -197,11 +208,12 @@ export default function Planner() {
     setView("settings");
   };
 
-  // Each Add menu row opens its section; Event and Task also start a new one straight away.
+  // Each Add menu row opens its section; Event, Task and Occasion also start a new one straight away.
   const pick = (key: AddKey) => {
     if (key === "event") return setPanel({ kind: "new-appt" });
-    setPanel(key === "task" ? { kind: "new-task" } : null);
-    setView(key === "task" ? "tasks" : key === "activity" ? "types" : key === "circles" ? "circles" : key === "log" ? "activity" : "places");
+    if (key === "new-occasion") return setPanel({ kind: "new-occasion" });
+    setPanel(key === "task" ? { kind: "new-task" } : key === "occasion" ? { kind: "new-occasion" } : null);
+    setView(key === "task" || key === "tasks" ? "tasks" : key === "appointments" ? "appointments" : key === "occasion" ? "occasions" : key === "activity" ? "types" : key === "circles" ? "circles" : key === "log" ? "activity" : "places");
   };
 
   let panelBody: React.ReactNode = null;
@@ -242,6 +254,25 @@ export default function Planner() {
         <p className="hint">Shared in {from?.name ?? "a circle"} by {emailOf(t.user_id) ?? "another member"}. Only they can edit it.{from && !canAdd(from, ctx.userId) ? " You are a viewer here, so you cannot mark it done." : ""}</p>
       </div>
     ) : <TaskForm ctx={ctx} circles={shareable(t.circle_id)} existing={t} onDone={closePanel} />;
+  }
+
+  if (panel?.kind === "new-occasion") {
+    panelTitle = "New occasion";
+    panelBody = <OccasionForm ctx={ctx} circles={shareable()} onDone={closePanel} />;
+  } else if (panel?.kind === "edit-occasion") {
+    const o = ctx.occasions?.find((x) => x.id === panel.id);
+    panelTitle = "Occasion";
+    const from = o && o.user_id !== ctx.userId ? live.find((c) => c.id === o.circle_id) : undefined;
+    const next = o ? nextDate(o, todayISO(tz)) : "";
+    // Someone else's, shared with a circle: shown, not edited.
+    panelBody = !o ? <p className="muted">This occasion is no longer here.</p> : o.user_id === ctx.userId ? <OccasionForm key={o.id} ctx={ctx} circles={shareable(o.circle_id)} existing={o} onDone={closePanel} /> : (
+      <div className="stack">
+        <h3>{iconOf(o.kind)} {o.name}</h3>
+        <p>{DateTime.fromISO(next).toFormat("cccc d LLLL yyyy")}{whatItIs(o, Number(next.slice(0, 4))) && `. ${whatItIs(o, Number(next.slice(0, 4)))}`}.</p>
+        {o.notes && <div className="note-block">{o.notes}</div>}
+        <p className="hint">Shared in {from?.name ?? "a circle"}. Only the person who added it can change it. You are reminded too.</p>
+      </div>
+    );
   }
 
   // Money due on the day in view, from the budget that matches the calendar's scope: mine, or the circle's shared one.
@@ -338,7 +369,7 @@ export default function Planner() {
         </button>
         {menu && (
           <div className="pop-menu add-menu" role="menu" aria-label="Add">
-            {[ADD_ITEMS.slice(0, 2), ADD_ITEMS.slice(2)].map((tier, n) => (
+            {[ADD_ITEMS.slice(0, 3), ...(view === "week" || view === "agenda" || view === "hours" ? [ADD_ITEMS.slice(3)] : [])].map((tier) => tier.filter((it) => !["occasion", "new-occasion"].includes(it.key) || ctx.occasions)).map((tier, n) => (
               <div key={n} className={n === 0 ? "add-primary" : "add-support"}>
                 {tier.map((it, i) => (
                   <button key={it.key} className={n === 0 ? "add-tile" : "add-mini"} role="menuitem" autoFocus={n === 0 && i === 0} onClick={() => { setMenu(false); pick(it.key); }}>
@@ -353,6 +384,12 @@ export default function Planner() {
                 ))}
               </div>
             ))}
+            {view !== "week" && view !== "agenda" && view !== "hours" && (
+              <button className="add-calendar" role="menuitem" onClick={() => { setMenu(false); setPanel(null); setView("week"); }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="4.5" width="18" height="16" rx="3" /><path d="M8 2.5v4M16 2.5v4M3 9.5h18M9 9.5v11M15 9.5v11" /></svg>
+                Calendar view
+              </button>
+            )}
           </div>
         )}
       </div>}
@@ -368,13 +405,13 @@ export default function Planner() {
           {view === "week" && (
             <div className="week-layout">
               <WeekSidebar ctx={viewCtx} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} />
-              <WeekView ctx={viewCtx} whoOf={whoOf} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} toggle={toggle} />
+              <WeekView ctx={viewCtx} onOpenOccasion={(id) => setPanel({ kind: "edit-occasion", id })} whoOf={whoOf} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} toggle={toggle} />
             </div>
           )}
           {view === "agenda" && (
             <div className="week-layout is-day">
             <WeekSidebar dayView ctx={viewCtx} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} />
-            <AgendaView ctx={viewCtx} bills={bills} onPayBill={!circle || canAdd(circle, ctx.userId) ? payBill : undefined} onOpenBills={() => switchMode("money")} mayFinish={mayFinish} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
+            <AgendaView ctx={viewCtx} onOpenOccasion={(id) => setPanel({ kind: "edit-occasion", id })} bills={bills} onPayBill={!circle || canAdd(circle, ctx.userId) ? payBill : undefined} onOpenBills={() => switchMode("money")} mayFinish={mayFinish} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
             </div>
           )}
           {view === "hours" && (
@@ -383,12 +420,22 @@ export default function Planner() {
             <HoursView ctx={viewCtx} whoOf={whoOf} onCreate={(date, start, end) => setPanel({ kind: "new-appt", date, start, end })} onCreateTask={(date, time) => setPanel({ kind: "new-task", date, time })} scopeBar={scopeBar} day={day} setDay={setDay} onOpen={(id) => setPanel({ kind: "appt", id })} onOpenTask={(id) => setPanel({ kind: "edit-task", id })} toggle={toggle} />
             </div>
           )}
-          {view === "tasks" && <TasksView ctx={{ ...ctx, tasks: myTasks }} onOpen={(id) => setPanel({ kind: "edit-task", id })} onNew={() => setPanel({ kind: "new-task" })} />}
-          {view === "types" && <ActivityTypesView ctx={ctx} />}
-          {view === "places" && <PlacesView ctx={ctx} />}
+          {/* The lists and what they draw on share a rail on the left to move between them. */}
+          {(LIST_KEYS as string[]).includes(view) && (
+            <ListsNav active={view as ListKey} lists={LIST_KEYS.filter((k) => k !== "occasions" || ctx.occasions)}
+              counts={{ tasks: myTasks.filter((t) => t.state === "pending").length, occasions: ctx.occasions?.length, types: ctx.types.filter((t) => !t.archived_at).length, places: ctx.places.filter((p) => !p.archived_at).length, circles: pendingInvites || live.length }}
+              alerts={[...(overdueCount > 0 ? ["tasks" as const] : []), ...(pendingInvites > 0 ? ["circles" as const] : [])]}
+              onPick={(k) => { setPanel(null); setView(k); }}>
+              {view === "appointments" && <AppointmentsView ctx={ctx} onOpen={(a) => { found.current = { appt: a }; setPanel({ kind: "appt", id: a.id }); }} onNew={() => setPanel({ kind: "new-appt" })} />}
+              {view === "tasks" && <TasksView ctx={{ ...ctx, tasks: myTasks }} onOpen={(id) => setPanel({ kind: "edit-task", id })} onNew={() => setPanel({ kind: "new-task" })} />}
+              {view === "occasions" && <OccasionsView ctx={ctx} circles={live} onOpen={(id) => setPanel({ kind: "edit-occasion", id })} onNew={() => setPanel({ kind: "new-occasion" })} />}
+              {view === "types" && <ActivityTypesView ctx={ctx} />}
+              {view === "places" && <PlacesView ctx={ctx} />}
+              {view === "circles" && <CirclesView ctx={ctx} state={circles} linkToken={inviteToken} clearLink={() => setInviteToken(null)} />}
+              {view === "activity" && <ActivityView ctx={ctx} circles={live} onOpen={openHit} />}
+            </ListsNav>
+          )}
           {view === "settings" && <SettingsView ctx={ctx} />}
-          {view === "circles" && <CirclesView ctx={ctx} state={circles} linkToken={inviteToken} clearLink={() => setInviteToken(null)} />}
-          {view === "activity" && <ActivityView ctx={ctx} circles={live} onOpen={openHit} />}
         </section>
         {panel && (
           <Panel title={panelTitle} onClose={closePanel}>

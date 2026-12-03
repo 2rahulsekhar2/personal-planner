@@ -182,20 +182,26 @@ button.brand { display: inline-flex; align-items: center; gap: 8px; border: 0; b
   transform-origin: top right; animation: add-menu-in .18s cubic-bezier(.16, 1, .3, 1);
 }
 /* The Add menu rises above its floating button. */
-.add-menu { position: fixed; top: auto; right: 14px; bottom: 72px; width: min(300px, calc(100vw - 32px)); transform-origin: bottom right; }
+.add-menu { position: fixed; top: auto; right: 14px; bottom: 72px; width: min(360px, calc(100vw - 32px)); transform-origin: bottom right; }
 .add-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; background: none; border-radius: 14px; cursor: pointer; text-align: left; }
 .add-item:hover, .add-item:focus-visible { background: var(--surface-2); }
 .add-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; background: var(--accent-soft); color: var(--accent-text); }
 .add-label { display: block; font-weight: 600; }
 .add-hint { display: block; font-size: 13px; color: var(--muted); }
-/* Add menu, tier one: the two things that land on the calendar, as large tiles with a solid icon. */
-.add-primary { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* Add menu, tier one: the things that land on the calendar, as large tiles with a solid icon. */
+.add-primary { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .add-tile {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px;
   border: 0; border-radius: 14px; background: var(--accent-soft); text-align: left; cursor: pointer;
 }
 .add-tile:hover, .add-tile:focus-visible { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .add-tile .add-icon { margin-bottom: 8px; background: var(--accent); color: var(--accent-ink); }
+/* Off the calendar, a way straight back to the week. */
+.add-calendar {
+  display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; padding: 12px;
+  border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer;
+}
+.add-calendar:hover, .add-calendar:focus-visible { background: color-mix(in srgb, var(--accent) 86%, white); }
 .add-tile .count { position: absolute; top: 10px; right: 10px; margin: 0; }
 /* Tier two: the lists appointments draw on. Quiet, side by side, under a rule. */
 .add-support { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
@@ -1912,3 +1918,92 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .personal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 @media (max-width: 420px) { .personal-modes { grid-template-columns: repeat(2, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .personal, .sky-dial-face { animation: none; transition: none; } }
+
+/* ---------- Occasions: birthdays and other yearly days ----------
+   Each kind has its own colour (--occ): a soft fill for chips, the full colour for the date block and dots.
+   They mark a day without taking up its hours. */
+.is-birthday { --occ: light-dark(#c2410c, #fdba74); }
+.is-anniversary { --occ: light-dark(#be185d, #f9a8d4); }
+.is-remembrance { --occ: light-dark(#475569, #cbd5e1); }
+.is-other { --occ: light-dark(#7c3aed, #c4b5fd); }
+
+.occasion-chips { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.occasion-chips.is-full { flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.occasion-chip { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--occ) 35%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--occ) 14%, var(--surface)); color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer; }
+.occasion-chips.is-full .occasion-chip { padding: 6px 12px; font-size: 14px; gap: 7px; }
+.occasion-chip:hover { background: color-mix(in srgb, var(--occ) 24%, var(--surface)); }
+.occasion-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.occasion-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.occasion-chip-marks { color: var(--occ); font-weight: 700; }
+
+/* The mini calendar: a dot under a date with an occasion. */
+.mini-day { position: relative; }
+.mini-day.has-occasion::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: light-dark(#c2410c, #fdba74); }
+
+/* The form: the day as it next comes round, then the fields. */
+.occasion-preview { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--occ) 14%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--occ) 30%, transparent); }
+.occasion-icon { font-size: 28px; line-height: 1; }
+.occasion-preview > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.occasion-preview strong { font-size: 18px; overflow-wrap: anywhere; }
+.occasion-preview strong.is-empty { color: var(--muted); font-weight: 600; }
+.occasion-preview span { font-size: 13px; color: var(--ink-2); }
+.occasion-preview em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--occ); white-space: nowrap; }
+.occasion-date { display: grid; grid-template-columns: 70px 1fr 84px; gap: 8px; }
+
+/* A dated list row, shared by Occasions, Appointments and Tasks: a date block in the row's tone (--tone), what it
+   is, a line of detail, and how far off. Rows in the coming week stand out; today's date block fills in. */
+.date-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.date-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 16px 10px 10px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
+.date-row:hover { border-color: var(--line-2); }
+.date-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.date-block { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 12px; background: color-mix(in srgb, var(--tone) 14%, var(--surface-2)); color: var(--tone); line-height: 1; flex-shrink: 0; }
+.date-block b { font-size: 20px; font-weight: 800; }
+.date-block small { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.date-what { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.date-what strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date-what span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date-row em { font-style: normal; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.date-row.is-soon { border-color: color-mix(in srgb, var(--tone) 45%, transparent); background: color-mix(in srgb, var(--tone) 7%, var(--surface)); }
+.date-row.is-soon em { color: var(--tone); font-weight: 700; }
+.date-row.is-today .date-block { background: var(--tone); color: var(--surface); }
+.date-row { --tone: var(--occ, var(--accent-text)); }
+.date-row.is-late { --tone: var(--danger); }
+.date-row.is-faded { opacity: .6; }
+.date-row.is-tentative { border-style: dashed; }
+.occasion-emoji { margin-right: 6px; }
+.sched-timeline:is(.is-birthday, .is-anniversary, .is-remembrance, .is-other) { --tl: var(--occ); }
+.tl-row.is-on-today time { color: var(--now); font-weight: 700; }
+.date-row[class*="act-"] { --tone: var(--a-bd); }
+/* Tasks: the tick sits beside the row, outside it, so finishing one never opens it. */
+.date-item { display: flex; align-items: center; gap: 10px; }
+.date-item > .task-check { flex-shrink: 0; }
+.date-section { display: grid; gap: 8px; }
+.date-section > h2 { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink-2); }
+
+/* ---------- List pages: a rail to switch between Appointments, Tasks and Occasions ----------
+   On a wide screen it stands on the left and the open list carries a bar on its left edge; on a phone it is a
+   row of tabs above the list, the open one filled. */
+.lists-layout { display: flex; gap: 24px; align-items: flex-start; max-width: 1000px; margin: 0 auto; }
+.lists-main { flex: 1; min-width: 0; }
+.lists-nav { position: sticky; top: 79px; width: 212px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.lists-item { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.lists-item:hover { background: var(--surface-2); color: var(--ink); }
+.lists-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.lists-item.is-active { background: var(--accent-soft); color: var(--accent-text); }
+.lists-item.is-active::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.lists-label { flex: 1; }
+.lists-count { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.lists-count.is-alert { background: var(--danger); color: #fff; }
+.lists-main > .page { margin: 0; max-width: 760px; }
+@media (max-width: 899px) {
+  .lists-layout { flex-direction: column; gap: 14px; }
+  .lists-nav { position: static; width: auto; flex-direction: row; overflow-x: auto; scrollbar-width: none; padding: 4px; border-radius: 999px; }
+  .lists-item { padding: 8px 14px; border-radius: 999px; white-space: nowrap; flex: 1; justify-content: center; }
+  .lists-item.is-active { background: var(--accent); color: var(--accent-ink); }
+  .lists-item.is-active::before { display: none; }
+  .lists-item.is-active .lists-count { background: color-mix(in srgb, var(--accent-ink) 25%, transparent); color: inherit; }
+  .lists-main { width: 100%; }
+}
+.lists-rule { height: 1px; margin: 6px 4px; background: var(--line); }
+@media (max-width: 899px) { .lists-rule { width: 1px; height: auto; margin: 6px 2px; } .lists-item { flex: 0 0 auto; } }
