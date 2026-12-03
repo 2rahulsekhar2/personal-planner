@@ -7,6 +7,7 @@ import type { PlannerCtx } from "./usePlanner";
 import { fmtClock, fmtRange, relativeDayLabel, weekFromToday, todayISO, isTaskOverdue, fmtShortTime } from "@/lib/time";
 import { visibleAppointments } from "./WeekView";
 import DayBar from "./DayBar";
+import OccasionChips from "./OccasionChips";
 import { expected, inr, type Line } from "@/lib/money";
 
 const PIN = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></svg>;
@@ -17,8 +18,9 @@ function lengthOf(from: DateTime, to: DateTime) {
 }
 
 export default function AgendaView({
-  ctx, day, setDay, onOpen, onOpenTask, onCreate, onCreateTask, toggle, whoOf, mayFinish, scopeBar, bills = [], onPayBill, onOpenBills,
+  ctx, day, setDay, onOpen, onOpenTask, onOpenOccasion, onCreate, onCreateTask, toggle, whoOf, mayFinish, scopeBar, bills = [], onPayBill, onOpenBills,
 }: {
+  onOpenOccasion: (id: string) => void;
   bills?: Line[]; // incomes and expenses that fall due on this day, when Money is on
   onPayBill?: (l: Line) => void; // absent: this person may look, not mark
   onOpenBills?: () => void;
@@ -156,6 +158,7 @@ export default function AgendaView({
         </DayPicker>
       </h1>
 
+      <OccasionChips occasions={ctx.occasions} date={day} onOpen={onOpenOccasion} full />
       <DayBar appts={active} typeById={typeById} day={day} tz={tz} />
 
       {/* On a wide screen the day sits in two columns: appointments, and beside them what is due (day-cols). */}

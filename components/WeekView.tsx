@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import DayPicker from "./DayPicker";
+import OccasionChips from "./OccasionChips";
 import SlotMenu, { type Slot } from "./SlotMenu";
 import { DateTime } from "luxon";
 import type { PlannerCtx } from "./usePlanner";
@@ -86,9 +87,10 @@ export function TaskChip({ task, tz, onOpen, top }: { task: Task; tz: string; on
 }
 
 export default function WeekView({
-  ctx, day, setDay, onOpen, onOpenTask, onCreate, onCreateTask, toggle, whoOf, scopeBar,
+  ctx, day, setDay, onOpen, onOpenTask, onOpenOccasion, onCreate, onCreateTask, toggle, whoOf, scopeBar,
 }: {
   ctx: PlannerCtx;
+  onOpenOccasion: (id: string) => void;
   day: string;
   setDay: (d: string) => void;
   onOpen: (id: string) => void;
@@ -179,6 +181,7 @@ export default function WeekView({
                   <span className="dow">{d.toFormat("ccc")}</span>
                   <span className="dom">{d.toFormat("d")}</span>
                 </button>
+                <OccasionChips occasions={ctx.occasions} date={iso} onOpen={onOpenOccasion} />
               </div>
             );
           })}
