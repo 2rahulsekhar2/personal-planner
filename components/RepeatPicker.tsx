@@ -5,6 +5,8 @@ import { describeRule, expandRule, monthByChoices, toRule, MAX_OCCURRENCES, WEEK
 import { notchOf } from "./ReminderPicker";
 import { useReveal } from "./useReveal";
 import { Named } from "./FormBits";
+import HourlySettings from "./HourlySettings";
+import { NEW_HOURLY, type HourlyRule } from "@/lib/recurrence";
 
 const UNIT = { daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const;
 // How far a new repeat runs until the person says otherwise.
@@ -13,8 +15,13 @@ const DEFAULT_RUN = { daily: { weeks: 2 }, weekly: { weeks: 8 }, monthly: { mont
 // How often something repeats, shared by the appointment and task forms. Each line reads as a clause
 // (Every 2 weeks / on Mon, Wed / Ends after 10 times), then the rule is said back whole with what it comes to.
 export default function RepeatPicker({
-  value, onChange, date, startTime, endTime, tz, noun, note, neverLabel = "Never",
+  value, onChange, date, startTime, endTime, tz, noun, note, neverLabel = "Never", hourly, onHourly, hourlyOnly,
 }: {
+  // Tasks only: reminders every few hours on the due day, offered as one more way it repeats. Picking it, or any
+  // other choice, clears the other. hourlyOnly offers just Never and Hourly, where the dates cannot change.
+  hourly?: HourlyRule | null;
+  onHourly?: (r: HourlyRule | null) => void;
+  hourlyOnly?: boolean;
   neverLabel?: string; // what the first chip says: on an existing run, choosing nothing means "keep the dates"
   value: RepeatChoice;
   onChange: (c: RepeatChoice) => void;
@@ -30,7 +37,7 @@ export default function RepeatPicker({
   const [notch, setNotch] = useState(0); // where the chosen chip sits, so its settings box can point back at it
   const [untilSet, setUntilSet] = useState(!!until); // the person chose the end date; do not move it for them
   // Choosing how often, or how it ends, opens fields below the fold: bring them into view.
-  const ref = useReveal<HTMLFieldSetElement>(`${freq}${ends}`);
+  const ref = useReveal<HTMLFieldSetElement>(`${freq}${ends}${!!hourly}`);
 
   // Choosing how often fills in sensible starting values: the start date's weekday, and an end a fitting distance away.
   function pickFreq(f: Freq | "") {
@@ -52,10 +59,19 @@ export default function RepeatPicker({
     <fieldset className="field reveal" ref={ref}>
       <legend><Named icon="repeat">Repeat</Named></legend>
       <div className="chips chips-xs" role="group" aria-label="How often" style={{ marginTop: 0 }}>
-        {([["", neverLabel], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["yearly", "Yearly"]] as const).map(([f, label]) => (
-          <button type="button" key={f} className={`chip ${freq === f ? "is-selected" : ""}`} aria-pressed={freq === f} onClick={(e) => { setNotch(notchOf(e.currentTarget)); pickFreq(f); }}>{label}</button>
-        ))}
+        {([["", neverLabel], ...(onHourly ? [["hourly", "Hourly"]] : []), ...(hourlyOnly ? [] : [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["yearly", "Yearly"]])] as [Freq | "" | "hourly", string][]).map(([f, label]) => {
+          const on = f === "hourly" ? !!hourly : f === freq && !(f === "" && hourly);
+          return (
+            <button type="button" key={f} className={`chip ${on ? "is-selected" : ""}`} aria-pressed={on} onClick={(e) => {
+              setNotch(notchOf(e.currentTarget));
+              if (f === "hourly") { if (!hourly) onHourly!(NEW_HOURLY); if (freq) set({ freq: "" }); return; }
+              if (hourly) onHourly?.(null);
+              pickFreq(f);
+            }}>{label}</button>
+          );
+        })}
       </div>
+      {hourly && onHourly && <HourlySettings value={hourly} onChange={onHourly} date={date} tz={tz} notch={notch} />}
       {freq && (
         <div className="repeat subfields" style={{ ["--notch" as string]: `${notch}px` }}>
           <div className="repeat-row">

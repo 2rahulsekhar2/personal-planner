@@ -3,15 +3,14 @@ import { useRef, useState } from "react";
 import { DateTime } from "luxon";
 import type { PlannerCtx } from "./usePlanner";
 import type { Task } from "@/lib/types";
-import { minutesBefore, splitReminders, tidyReminders } from "@/lib/types";
+import { minutesBefore, remindersSaid, splitReminders, tidyReminders } from "@/lib/types";
 import ReminderChips from "./ReminderChips";
 import { isCurrent, seatsOf, type Circle } from "@/lib/circles";
 import { fmtClock, hhmm, isTaskOverdue, localToDateTime, todayISO } from "@/lib/time";
-import { describeRule, expandRule, hourlyOf, toRule, NO_REPEAT, type HourlyRule, type RepeatChoice } from "@/lib/recurrence";
-import HourlyPicker from "./HourlyPicker";
+import { describeHourly, describeRule, expandRule, hourlyOf, toRule, NO_REPEAT, type HourlyRule, type RepeatChoice } from "@/lib/recurrence";
 import RepeatPicker from "./RepeatPicker";
 import { ScheduleTimeline } from "./ScheduleTimeline";
-import { Named, Step } from "./FormBits";
+import { Named, Setting, Step } from "./FormBits";
 
 export default function TaskForm({ ctx, circles, circleId: startCircle, existing, date, time, onDone }: { ctx: PlannerCtx; circles: Circle[]; circleId?: string; existing?: Task; date?: string; time?: string; onDone: () => void }) {
   const { tz, supabase, refresh, toast } = ctx;
@@ -34,6 +33,7 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
   // Every N hours on the due day, until done; null for none.
   const [hourly, setHourly] = useState<HourlyRule | null>(() => hourlyOf(existing?.hourly));
   const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [opened, setOpened] = useState<"repeat" | "reminder" | null>(null); // which When setting is open; one at a time
   // Shared with this circle, or "" for private. New ones start in the circle being viewed.
   const [circleId, setCircleId] = useState(existing ? existing.circle_id ?? "" : startCircle ?? "");
   // On a shared task: the member it is for, or "" for anyone in the circle.
@@ -140,7 +140,7 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
     <form className="form" onSubmit={save} noValidate>
       {/* Every date the task is due on, laid out along time as the repeat is chosen. */}
       <ScheduleTimeline kind="task" name={title} placeholder="New task" today={today}
-        summary={rep.freq ? describeRule(toRule(rep, due, "00:00", "00:01", tz)) : DateTime.fromISO(due).toFormat("cccc d LLLL")}
+        summary={rep.freq ? describeRule(toRule(rep, due, "00:00", "00:01", tz)) : hourly ? `${DateTime.fromISO(due).toFormat("cccc d LLLL")}, reminded ${describeHourly(hourly).replace(/^E/, "e")}` : DateTime.fromISO(due).toFormat("cccc d LLLL")}
         when={dueTime ? fmtClock(dueTime) : ""}
         dates={rep.freq ? expandRule(toRule(rep, due, "00:00", "00:01", tz)).map((o) => o.date) : [due]} />
       {existing && (
@@ -174,6 +174,32 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
             <input type="time" aria-label="Due time, optional" className="input-inline" value={dueTime} onChange={(e) => setDueTime(e.target.value)} />
             {dueTime ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDueTime("")}>No time</button> : <span className="muted">Any time</span>}
           </div>
+          {/* How often it comes back and when to be told, set apart from the date and time above. */}
+          <div className="when-more">
+            {(!existing || ctx.hourly || (inRun && scope === "series")) && (
+              <Setting icon="repeat" name="Repeat" value={rep.freq ? describeRule(toRule(rep, due, "00:00", "00:01", tz)) : hourly ? describeHourly(hourly) : inRun && scope === "series" ? "Keep dates" : "Never"}
+                set={!!rep.freq || !!hourly} open={opened === "repeat"} onToggle={() => setOpened(opened === "repeat" ? null : "repeat")}>
+                {!existing && <RepeatPicker value={rep} onChange={setRep} date={due} startTime="00:00" endTime="00:01" tz={tz} noun="task" hourly={ctx.hourly ? hourly : undefined} onHourly={ctx.hourly ? setHourly : undefined} />}
+                {/* One task of its own, or of a run: only the hourly reminder can change here, as its dates stay put. */}
+                {existing && !(inRun && scope === "series") && <RepeatPicker value={rep} onChange={setRep} date={due} startTime="00:00" endTime="00:01" tz={tz} noun="task" hourlyOnly hourly={ctx.hourly ? hourly : undefined} onHourly={ctx.hourly ? setHourly : undefined} />}
+                {inRun && scope === "series" && (
+                  <RepeatPicker
+                    value={rep} onChange={setRep} date={due} startTime="00:00" endTime="00:01" tz={tz} noun="task" neverLabel="Keep dates" hourly={ctx.hourly ? hourly : undefined} onHourly={ctx.hourly ? setHourly : undefined}
+                    note={<span className="hint">{rep.freq
+                      ? "Saving replaces this task and the later pending ones with this new run. Done and dismissed ones stay."
+                      : "The title, time, sharing and notes also go to the later tasks still pending. Their dates and notifications stay as they are."}</span>}
+                  />
+                )}
+              </Setting>
+            )}
+            <Setting icon="bell" name="Reminder" value={remindersSaid(reminders, "When due")} set={reminders.length > 0} open={opened === "reminder"} onToggle={() => setOpened(opened === "reminder" ? null : "reminder")}>
+              <fieldset className="field">
+                <legend>Reminder</legend>
+                <ReminderChips value={reminders} onChange={setReminders} many={ctx.manyReminders} zero="When due" />
+                {reminders.length > 0 && !dueTime && <p className="hint">Counted from 9 AM, as it has no time.</p>}
+              </fieldset>
+            </Setting>
+          </div>
         </Step>
 
         {ctx.sharing && circles.length > 0 && (
@@ -197,25 +223,8 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
           </Step>
         )}
 
-        <Step icon="more" name="More" set={reminders.length > 0 || !!hourly || !!rep.freq || !!notes.trim()}>
-          <div className="stack">
-            <fieldset className="field">
-              <legend><Named icon="bell">Reminder</Named></legend>
-              <ReminderChips value={reminders} onChange={setReminders} many={ctx.manyReminders} zero="When due" />
-              {reminders.length > 0 && !dueTime && <p className="hint">Counted from 9 AM, as it has no time.</p>}
-              {ctx.hourly && <HourlyPicker value={hourly} onChange={setHourly} date={due} tz={tz} />}
-            </fieldset>
-            {!existing && <RepeatPicker value={rep} onChange={setRep} date={due} startTime="00:00" endTime="00:01" tz={tz} noun="task" />}
-            {inRun && scope === "series" && (
-              <RepeatPicker
-                value={rep} onChange={setRep} date={due} startTime="00:00" endTime="00:01" tz={tz} noun="task" neverLabel="Keep dates"
-                note={<span className="hint">{rep.freq
-                  ? "Saving replaces this task and the later pending ones with this new run. Done and dismissed ones stay."
-                  : "The title, time, sharing and notes also go to the later tasks still pending. Their dates and notifications stay as they are."}</span>}
-              />
-            )}
-            <label className="field"><span><Named icon="note">Notes</Named></span><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-          </div>
+        <Step icon="note" name="Notes" set={!!notes.trim()}>
+          <textarea rows={2} aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Step>
       </div>
 

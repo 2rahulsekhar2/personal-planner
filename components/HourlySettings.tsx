@@ -1,30 +1,15 @@
 "use client";
 import { describeHourly, hourlyTimes, HOURLY_ALL_DAY, MAX_HOURLY_EVERY, NEW_HOURLY, type HourlyRule } from "@/lib/recurrence";
-import { useLayoutEffect, useState } from "react";
-import { useReveal } from "./useReveal";
-import { notchOf } from "./ReminderPicker";
 
-// A task's reminder every hour, or every few hours, on the day it is due. Null is off.
-// Read back as a sentence with the times it comes to, so "every 2 hours from 9:30" shows what it means.
-export default function HourlyPicker({ value, onChange, date, tz }: { value: HourlyRule | null; onChange: (r: HourlyRule | null) => void; date: string; tz: string }) {
-  const ref = useReveal<HTMLDivElement>(!!value);
-  const allDay = !!value && value.from === HOURLY_ALL_DAY.from && value.to === HOURLY_ALL_DAY.to;
-  const times = value ? hourlyTimes(value, date, tz) : [];
-  const [notch, setNotch] = useState(0); // the box under the chips points back at "Hourly"
-  useLayoutEffect(() => {
-    const chip = ref.current?.querySelector<HTMLElement>(".chip.is-selected");
-    if (chip && value) setNotch(notchOf(chip));
-  }, [value, ref]);
-  const set = (patch: Partial<HourlyRule>) => value && onChange({ ...value, ...patch });
+// A task's reminder every hour, or every few hours, on the day it is due. Shown under Repeat's "Hourly" chip, whose
+// place `notch` gives so the box points back at it. Read back as a sentence with the times it comes to.
+export default function HourlySettings({ value, onChange, date, tz, notch }: { value: HourlyRule; onChange: (r: HourlyRule) => void; date: string; tz: string; notch: number }) {
+  const allDay = value.from === HOURLY_ALL_DAY.from && value.to === HOURLY_ALL_DAY.to;
+  const times = hourlyTimes(value, date, tz);
+  const set = (patch: Partial<HourlyRule>) => onChange({ ...value, ...patch });
 
   return (
-    <div className="hourly reveal" ref={ref} role="group" aria-label="Hourly reminder">
-      <div className="chips chips-xs" style={{ marginTop: 0 }}>
-        <button type="button" className={`chip ${!value ? "is-selected" : ""}`} aria-pressed={!value} onClick={() => onChange(null)}>Not hourly</button>
-        <button type="button" className={`chip ${value ? "is-selected" : ""}`} aria-pressed={!!value} onClick={() => !value && onChange(NEW_HOURLY)}>Hourly</button>
-      </div>
-      {value && (
-        <div className="repeat subfields" style={{ ["--notch" as string]: `${notch}px` }}>
+        <div className="repeat subfields" role="group" aria-label="Hourly reminder" style={{ ["--notch" as string]: `${notch}px` }}>
           <div className="repeat-row">
             <span className="muted">Every</span>
             <input type="number" className="input-inline days-input" min={1} max={MAX_HOURLY_EVERY} aria-label="Every how many hours" value={value.every}
@@ -49,7 +34,5 @@ export default function HourlyPicker({ value, onChange, date, tz }: { value: Hou
               : <span>The end is before the start. Choose a later end time.</span>}
           </p>
         </div>
-      )}
-    </div>
   );
 }
