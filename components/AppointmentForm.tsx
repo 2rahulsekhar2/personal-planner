@@ -10,11 +10,12 @@ import { ColorPicker } from "./ActivityTypesView";
 import { findConflicts, isOverlapError } from "@/lib/conflicts";
 import { isCurrent, seatsOf, type Circle } from "@/lib/circles";
 import { fmtRange, todayISO, toInterval } from "@/lib/time";
-import { choiceFromSeries, expandRule, storedRule, toRule, NO_REPEAT, type RepeatChoice } from "@/lib/recurrence";
+import { choiceFromSeries, describeRule, expandRule, storedRule, toRule, NO_REPEAT, type RepeatChoice } from "@/lib/recurrence";
 import RepeatPicker from "./RepeatPicker";
 import { isGoogleMapsUrl } from "@/lib/maps";
 import DayBar from "./DayBar";
 import { Named, Step } from "./FormBits";
+import { ScheduleTimeline } from "./ScheduleTimeline";
 
 interface OccReview {
   date: string;
@@ -441,6 +442,11 @@ export default function AppointmentForm({
 
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
+      {/* Every date the appointment falls on, laid out along time as the repeat is chosen. */}
+      <ScheduleTimeline kind="appt" name={finalTitle} placeholder="New appointment" color={type?.color} today={today}
+        summary={repeat ? describeRule(rule) : DateTime.fromISO(date).toFormat("cccc d LLLL")}
+        when={interval.valid ? fmtRange(interval.start.toUTC().toISO()!, interval.end.toUTC().toISO()!, tz) : ""}
+        dates={repeat ? expandRule(rule).map((o) => o.date) : [date]} />
       {/* The appointment as it will look, filling in as you choose. The title is edited right on it. */}
       <div className={`details-head form-preview act-${type?.color ?? "slate"} ${status === "tentative" ? "status-tentative" : ""}`}>
         <span className="type-label"><span className="swatch" aria-hidden />{activityName || "Choose an activity"}</span>

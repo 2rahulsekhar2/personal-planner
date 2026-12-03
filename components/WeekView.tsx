@@ -174,7 +174,7 @@ export default function WeekView({
           {days.map((d) => {
             const iso = d.toISODate()!;
             return (
-              <div key={iso} className={`week-dayhead ${iso === today ? "is-today" : ""}`}>
+              <div key={iso} className={`week-dayhead ${d.weekday > 5 ? "is-weekend" : ""} ${iso === today ? "is-today" : ""}`}>
                 <button className="link-plain" onClick={() => setDay(iso)}>
                   <span className="dow">{d.toFormat("ccc")}</span>
                   <span className="dom">{d.toFormat("d")}</span>
@@ -207,7 +207,7 @@ export default function WeekView({
             return (
               <div
                 key={iso}
-                className={`week-col ${iso === today ? "is-today" : ""}`}
+                className={`week-col ${d.weekday > 5 ? "is-weekend" : ""} ${iso === today ? "is-today" : ""}`}
                 onClick={(e) => {
                   if (dragged.current) return void (dragged.current = false);
                   if (e.target !== e.currentTarget) return;

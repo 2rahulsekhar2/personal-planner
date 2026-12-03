@@ -21,6 +21,9 @@
   --ok: light-dark(#1f7a45, #7fd99a);
   --ok-soft: light-dark(#e3f4e9, #10261a);
   --now: light-dark(#f08a00, #ffb347);
+  /* Weekends sit in a deeper neutral grey, so days off stand apart from the lavender work days. */
+  --weekend: light-dark(#dcdde1, #202024);
+  --weekend-text: light-dark(#3b3d44, #d0d2d8);
   --focus: light-dark(#6c47ff, #a893ff);
   --radius: 20px;
   --radius-sm: 12px;
@@ -49,6 +52,7 @@
   --danger-line: #6b3441;
   --warn-soft: #3a3222;
   --ok-soft: #22382b;
+  --weekend: #38393c;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
@@ -310,6 +314,10 @@ button.avatar:hover { background: var(--accent-hover); }
 .week-dayhead .link-plain { padding: 1px 6px; }
 .week-dayhead .dow { margin-right: 5px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .week-dayhead .dom { display: inline-grid; place-items: center; min-width: 22px; height: 22px; font-size: 14px; font-weight: 600; }
+.week-dayhead.is-weekend .dow { color: var(--weekend-text); font-weight: 700; }
+/* Faint diagonal hatch marks days off, the way paper planners shade weekends. */
+.week-col.is-weekend { background: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--line-2) 35%, transparent) 7px 8px), var(--weekend); }
+.week-col.is-weekend .hour-cell { border-top-color: var(--line-2); }
 .week-dayhead.is-today .dow { color: var(--accent-text); font-weight: 700; }
 .week-dayhead.is-today .dom { border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 .week-col.is-today { background: var(--accent-soft); }
@@ -371,6 +379,7 @@ button.avatar:hover { background: var(--accent-hover); }
 .side-head .muted, .side-row .muted { font-size: 11px; }
 .mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; text-align: center; font-size: 11px; }
 .mini-dow { color: var(--muted); padding: 2px 0; }
+.mini-dow.is-weekend, .mini-day.is-weekend:not(.is-out, .is-today) { color: var(--weekend-text); }
 .mini-day { border: 0; background: none; padding: 4px 0; cursor: pointer; }
 .mini-day:hover { background: var(--surface-2); }
 .mini-day.is-out { color: var(--muted); }
@@ -424,6 +433,8 @@ button.avatar:hover { background: var(--accent-hover); }
 .daystrip-day { border: 0; background: var(--surface); border-radius: 18px; padding: 10px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
 .daystrip-day .dow { font-size: 11px; color: var(--muted); text-transform: uppercase; }
 .daystrip-day .dom { font-size: 17px; font-weight: 600; }
+.daystrip-day.is-weekend { background: var(--weekend); }
+.daystrip-day.is-weekend .dow { color: var(--weekend-text); font-weight: 700; }
 .daystrip-day.is-today .dom { color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; }
 .daystrip-day.is-active { background: var(--accent); color: var(--accent-ink); }
 .daystrip-day.is-active .dow, .daystrip-day.is-active .dom { color: inherit; text-decoration: none; }
@@ -1601,6 +1612,10 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
   /* The week grid fills the screen down to the bar. */
   .content:has(.week) { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   /* On phones the columns sit straight on the sky, so a light lift sets them apart. On desktop the card around the grid does that. */
+  /* The sky stays light in every theme, so day names and dates keep dark ink here. Today keeps its own colours. */
+  .week-dayhead:not(.is-today) .dow { color: #5f6470; }
+  .week-dayhead:not(.is-today) .dom { color: #15141a; }
+  .week-dayhead.is-weekend:not(.is-today) :is(.dow, .dom) { color: #3b3d44; }
   .week-col { box-shadow: 0 1px 2px light-dark(rgba(40, 20, 120, .12), rgba(0, 0, 0, .4)), 0 4px 12px light-dark(rgba(40, 20, 120, .16), rgba(0, 0, 0, .45)); }
   .week-scroll { margin: 0 -12px; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; scrollbar-width: none; }
   .week-grid { grid-template-columns: 44px repeat(7, minmax(110px, 1fr)); min-width: 882px; padding-right: 12px; }
@@ -1816,6 +1831,14 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .tl-foot:not(.is-endless) p { grid-column: 1 / -1; padding-left: 58px; }
 .tl-foot .tl-lanes { grid-column: 2; height: 48px; mask-image: linear-gradient(#000, transparent); }
 .tl-foot .tl-lane.up::before { bottom: 0; }
+
+/* Appointments take their activity's colour for the track; tasks keep the accent. Past dates fade, weekend days take the weekend ink. */
+.sched-timeline[class*="act-"] { --tl: var(--a-bd); }
+.sched-timeline .tl-head { color: var(--tl); }
+.tl-dow { min-width: 30px; color: var(--muted); font-weight: 500; }
+.tl-row.is-weekend .tl-dow { color: var(--weekend-text); font-weight: 700; }
+.tl-row.is-past :is(time, .tl-words, strong) { opacity: .55; }
+.sched-timeline .tl strong { font-weight: 500; color: var(--ink-2); font-size: 12px; }
 
 /* Wide screens: the timeline stands on its own beside the panel, on its left, the full height of the window. */
 @media (min-width: 1200px) {

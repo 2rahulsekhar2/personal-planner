@@ -141,7 +141,7 @@ export default function AgendaView({
         {Array.from({ length: 7 }, (_, i) => ws.plus({ days: i })).map((x) => {
           const iso = x.toISODate()!;
           return (
-            <button key={iso} role="tab" aria-selected={iso === day} className={`daystrip-day ${iso === day ? "is-active" : ""} ${iso === today ? "is-today" : ""}`} onClick={() => setDay(iso)}>
+            <button key={iso} role="tab" aria-selected={iso === day} className={`daystrip-day ${x.weekday > 5 ? "is-weekend" : ""} ${iso === day ? "is-active" : ""} ${iso === today ? "is-today" : ""}`} onClick={() => setDay(iso)}>
               <span className="dow">{x.toFormat("ccc")}</span>
               <span className="dom">{x.toFormat("d")}</span>
             </button>

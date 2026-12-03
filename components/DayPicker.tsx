@@ -10,13 +10,13 @@ export function MonthGrid({ month, tz, mark, onPick }: { month: DateTime; tz: st
   const cells = Array.from({ length: 42 }, (_, i) => gridStart.plus({ days: i }));
   return (
     <div className="mini-grid">
-      {cells.slice(0, 7).map((x) => <span key={x.weekday} className="mini-dow" aria-hidden>{x.toFormat("ccccc")}</span>)}
+      {cells.slice(0, 7).map((x) => <span key={x.weekday} className={`mini-dow ${x.weekday > 5 ? "is-weekend" : ""}`} aria-hidden>{x.toFormat("ccccc")}</span>)}
       {cells.map((x) => {
         const iso = x.toISODate()!;
         return (
           <button
             type="button" key={iso}
-            className={`mini-day ${x.month !== month.month ? "is-out" : ""} ${mark?.(x) ?? ""} ${iso === today ? "is-today" : ""}`}
+            className={`mini-day ${x.weekday > 5 ? "is-weekend" : ""} ${x.month !== month.month ? "is-out" : ""} ${mark?.(x) ?? ""} ${iso === today ? "is-today" : ""}`}
             aria-label={x.toFormat("cccc d LLLL")}
             aria-current={iso === today ? "date" : undefined}
             onClick={() => onPick(iso)}

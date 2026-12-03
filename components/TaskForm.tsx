@@ -6,10 +6,11 @@ import type { Task } from "@/lib/types";
 import { minutesBefore, splitReminders, tidyReminders } from "@/lib/types";
 import ReminderChips from "./ReminderChips";
 import { isCurrent, seatsOf, type Circle } from "@/lib/circles";
-import { hhmm, isTaskOverdue, localToDateTime, todayISO } from "@/lib/time";
-import { expandRule, hourlyOf, toRule, NO_REPEAT, type HourlyRule, type RepeatChoice } from "@/lib/recurrence";
+import { fmtClock, hhmm, isTaskOverdue, localToDateTime, todayISO } from "@/lib/time";
+import { describeRule, expandRule, hourlyOf, toRule, NO_REPEAT, type HourlyRule, type RepeatChoice } from "@/lib/recurrence";
 import HourlyPicker from "./HourlyPicker";
 import RepeatPicker from "./RepeatPicker";
+import { ScheduleTimeline } from "./ScheduleTimeline";
 import { Named, Step } from "./FormBits";
 
 export default function TaskForm({ ctx, circles, circleId: startCircle, existing, date, time, onDone }: { ctx: PlannerCtx; circles: Circle[]; circleId?: string; existing?: Task; date?: string; time?: string; onDone: () => void }) {
@@ -137,6 +138,11 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
 
   return (
     <form className="form" onSubmit={save} noValidate>
+      {/* Every date the task is due on, laid out along time as the repeat is chosen. */}
+      <ScheduleTimeline kind="task" name={title} placeholder="New task" today={today}
+        summary={rep.freq ? describeRule(toRule(rep, due, "00:00", "00:01", tz)) : DateTime.fromISO(due).toFormat("cccc d LLLL")}
+        when={dueTime ? fmtClock(dueTime) : ""}
+        dates={rep.freq ? expandRule(toRule(rep, due, "00:00", "00:01", tz)).map((o) => o.date) : [due]} />
       {existing && (
         <p className={`status-badge ${overdue ? "is-overdue" : ""}`}>
           {existing.state === "completed" ? "✓ Completed" : existing.state === "dismissed" ? "Dismissed" : overdue ? "! Overdue" : "Pending"}
