@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DateTime } from "luxon";
 import type { PlannerCtx } from "./usePlanner";
 import type { Appointment } from "@/lib/types";
@@ -78,6 +78,31 @@ export default function AppointmentDetails({
     toast("ok", answer === "going" ? "You’re going" : answer === "cant" ? "Marked as can’t go; your reminder is off" : "Reply cleared");
   }
   const REPLY_NOTE = { going: " (going)", cant: " (can’t)" } as const;
+
+  // Someone else's shared appointment reminds me too (0030_circle_reminders.sql), unless I turned it off.
+  // null: not known, or the database does not have the switch yet; then it is not offered.
+  const familyReminder = !mine && !!sharedIn && !appt.busy && appt.status !== "cancelled";
+  const [muted, setMuted] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!familyReminder) return;
+    let live = true;
+    (async () => {
+      const { data, error } = await supabase.from("appointment_reminder_mutes").select("appointment_id").eq("appointment_id", appt.id).maybeSingle();
+      if (live) setMuted(error ? null : !!data);
+    })();
+    return () => { live = false; };
+  }, [familyReminder, supabase, appt.id]);
+  async function setMute(on: boolean, series: boolean) {
+    if (busy) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("set_reminder_muted", { p_appt: appt.id, p_muted: on, p_series: series });
+    setBusy(false);
+    if (error) return setError(`Couldn’t change your reminder: ${error.message}`);
+    setMuted(on);
+    setError(null);
+    toast("ok", on ? (series ? "Your reminders are off for this and following" : "Your reminder is off") : (series ? "Your reminders are on for this and following" : "Your reminder is on"));
+  }
+  const myDefault = ctx.profile?.default_reminder_minutes ?? 60; // same fallback as queue_participant_reminder
 
   async function cancel(scope: "one" | "series") {
     if (busy) return;
@@ -183,7 +208,19 @@ export default function AppointmentDetails({
           )}
         </dd>
         <dt><Icon d="M6 9.5a6 6 0 0 1 12 0c0 4.5 2 5.5 2 6.5H4c0-1 2-2 2-6.5zM10 19.5a2 2 0 0 0 4 0" /><span className="sr-only">Reminder</span></dt>
-        <dd>{appt.status === "cancelled" ? <span className="muted">Reminder stopped (cancelled)</span> : !reminderLabel ? <span className="muted">No reminder</span> : `Reminder ${reminderLabel.toLowerCase()}`}</dd>
+        {familyReminder && muted !== null ? (
+          <dd>
+            {muted ? <span className="muted">Your reminder is off</span>
+              : myPart?.reply === "cant" ? <span className="muted">No reminder: you can’t go</span>
+              : <span>Your reminder: {labelFor(myDefault).toLowerCase()}</span>}
+            <span className="row">
+              <button className="link" disabled={busy} onClick={() => setMute(!muted, false)}>{muted ? "Turn on" : "Turn off"}</button>
+              {appt.series_id && <button className="link" disabled={busy} onClick={() => setMute(!muted, true)}>{muted ? "Turn on" : "Turn off"} for this and following</button>}
+            </span>
+          </dd>
+        ) : (
+          <dd>{appt.status === "cancelled" ? <span className="muted">Reminder stopped (cancelled)</span> : !reminderLabel ? <span className="muted">No reminder</span> : `Reminder ${reminderLabel.toLowerCase()}`}</dd>
+        )}
         {appt.team && (<><dt><Icon d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a5.5 5.5 0 0 1 11 0M16 11a2.5 2.5 0 1 0 0-5M17 14.5a4.5 4.5 0 0 1 4 4.5" /><span className="sr-only">Team</span></dt><dd>{appt.team}</dd></>)}
         {sharedIn && (appt.participants?.length ?? 0) > 0 && (
           <>
