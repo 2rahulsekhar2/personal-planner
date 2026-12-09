@@ -134,6 +134,24 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
     onDone();
   }
 
+  // Delete for good: this task, this and the later ones of its repeat, or the whole repeat. Done ones too.
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  async function remove(which: "one" | "following" | "all") {
+    if (!existing || saving) return;
+    setSaving(true);
+    let q = supabase.from("tasks").delete();
+    q = which === "one" || !existing.series_id ? q.eq("id", existing.id)
+      : which === "following" ? q.eq("series_id", existing.series_id).gte("due_date", existing.due_date)
+      : q.eq("series_id", existing.series_id);
+    const { data, error } = await q.select("id");
+    setSaving(false);
+    if (error) return setError(`Couldn’t delete: ${error.message}`);
+    await refresh();
+    const n = data?.length ?? 0;
+    toast("ok", n === 1 ? "Task deleted" : `${n} tasks deleted`);
+    onDone();
+  }
+
   const overdue = existing ? isTaskOverdue(existing, tz) : false;
 
   return (
@@ -244,6 +262,19 @@ export default function TaskForm({ ctx, circles, circleId: startCircle, existing
         {existing && existing.state !== "pending" && (
           <button type="button" className="btn" disabled={saving} onClick={() => setState("pending")}>Reopen</button>
         )}
+        {existing && existing.user_id === ctx.userId && (!confirmDelete ? (
+          <button type="button" className="btn btn-ghost btn-danger" onClick={() => setConfirmDelete(true)}>Delete</button>
+        ) : (
+          <div className="confirm-box">
+            <p>Delete {existing.series_id ? "which tasks" : "this task"}? This can’t be undone, and their reminders stop.</p>
+            <div className="row">
+              <button type="button" className="btn btn-danger" disabled={saving} onClick={() => remove("one")}>{existing.series_id ? "Only this one" : "Yes, delete it"}</button>
+              {existing.series_id && <button type="button" className="btn btn-danger" disabled={saving} onClick={() => remove("following")}>This and following</button>}
+              {existing.series_id && <button type="button" className="btn btn-danger" disabled={saving} onClick={() => remove("all")}>All in the repeat</button>}
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>Keep</button>
+            </div>
+          </div>
+        ))}
       </div>
     </form>
   );
