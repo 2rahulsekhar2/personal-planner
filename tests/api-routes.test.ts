@@ -243,7 +243,7 @@ describe("POST /auth/exists", () => {
 
 describe("auth callback", () => {
   const land = async (query: string, error: unknown = null) => {
-    mocks.supabaseServer.mockResolvedValue({ auth: { exchangeCodeForSession: async () => ({ error }) } });
+    mocks.supabaseServer.mockResolvedValue({ auth: { exchangeCodeForSession: async () => ({ error }), verifyOtp: async () => ({ error }) } });
     const { GET } = await import("@/app/auth/callback/route");
     return (await GET(new Request(`http://localhost/auth/callback?${query}`))).headers.get("location");
   };
@@ -258,6 +258,14 @@ describe("auth callback", () => {
 
   it("ignores any other next value", async () => {
     expect(await land("code=abc&next=https://evil.example")).toBe("http://localhost/");
+  });
+
+  it("opens the password setting from an email token link", async () => {
+    expect(await land("next=password&token_hash=h&type=email")).toBe("http://localhost/?password");
+  });
+
+  it("returns to login when the email token is rejected", async () => {
+    expect(await land("token_hash=h&type=email", { message: "expired" })).toBe("http://localhost/login?error=1");
   });
 
   it("returns to login when the code is rejected", async () => {
