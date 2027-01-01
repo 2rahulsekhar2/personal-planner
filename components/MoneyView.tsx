@@ -11,7 +11,7 @@ import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
 import { SumField, signed, sumError } from "./FormBits";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, byType, expected, figure, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, round2, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -522,7 +522,7 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   const sums = (rs: typeof rows) => months.map((_, n) => rs.reduce((s, r) => s + r.values[n], 0));
   const now = (ym: string) => (ym === nowYm ? "is-now" : "");
   const short = (ym: string) => DateTime.fromISO(`${ym}-01`);
-  const figures = (values: number[]) => <>{values.map((v, n) => <td key={months[n]} className={now(months[n])}>{amt(v)}</td>)}<td className="yr-total">{amt(values.reduce((s, v) => s + v, 0))}</td></>;
+  const figures = (values: number[], show = amt) => <>{values.map((v, n) => <td key={months[n]} className={now(months[n])}>{show(v)}</td>)}<td className="yr-total">{show(values.reduce((s, v) => s + v, 0))}</td></>;
 
   const section = (kind: MoneyKind, title: string) => {
     const own = rows.filter((r) => r.item.kind === kind);
@@ -542,7 +542,7 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
       <tbody className={kind === "income" ? "yr-in" : "yr-out"}>
         {/* A break in the table between money in and money out. */}
         {kind === "expense" && <tr className="yr-gap" aria-hidden><td colSpan={months.length + 2} /></tr>}
-        <tr className="yr-kind"><th scope="rowgroup">{title}</th>{figures(sums(own))}</tr>
+        <tr className="yr-kind"><th scope="rowgroup">{title}</th>{figures(sums(own), (v) => (v ? figure(v) : ""))}</tr>
         {own.length === 0 && <tr><th scope="row" className="yr-none">Nothing in these months</th><td colSpan={months.length + 1} /></tr>}
         {groups.map((g) => (
           <Fragment key={g.id ?? "none"}>
@@ -588,10 +588,10 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
   };
   const inSums = sums(rows.filter((r) => r.item.kind === "income"));
   const outSums = sums(rows.filter((r) => r.item.kind === "expense"));
-  // In whole rupees, as shown: a few paise either way is nothing left, not "− 0".
-  const left = months.map((_, n) => Math.round(inSums[n] - outSums[n]));
-  const leftAll = left.reduce((s, v) => s + v, 0);
-  const signed = (v: number) => (v === 0 ? "–" : `${v < 0 ? "− " : ""}${plain.format(Math.abs(v))}`);
+  // To the paisa, like the Income and Expenses totals, so a month agrees with the Banks tab.
+  const left = months.map((_, n) => round2(inSums[n] - outSums[n]));
+  const leftAll = round2(left.reduce((s, v) => s + v, 0));
+  const signed = (v: number) => (v === 0 ? "–" : `${v < 0 ? "− " : ""}${figure(Math.abs(v))}`);
 
   return (
     <div className="card yr" tabIndex={0} role="region" aria-label="The year, month by month" style={{ "--yr-z": zoom, ...(nameW !== null && { "--yr-name": `${nameW}px` }) } as React.CSSProperties}>

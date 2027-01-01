@@ -121,7 +121,7 @@ export const FREQ_LABELS: Record<MoneyFreq, string> = { once: "One time", daily:
 export const RELATIONSHIPS = ["Self", "Spouse", "Son", "Daughter", "Father", "Mother", "Brother", "Sister"];
 
 const day = (iso: string) => DateTime.fromISO(iso, { zone: "utc" });
-const round2 = (n: number) => Math.round(n * 100) / 100;
+export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** "2026-11" moved by a number of months. */
 export const shiftMonth = (ym: string, by: number) => day(`${ym}-01`).plus({ months: by }).toFormat("yyyy-MM");
@@ -572,6 +572,8 @@ const whole = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR
 const paise = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 });
 /** Rupees, grouped the Indian way: ₹1,25,000. Paise show only when there are some. */
 export const inr = (n: number) => (Number.isInteger(n) ? whole : paise).format(n);
+/** The same without the rupee sign, for a table's totals, with the noise of adding up decimals rounded off. */
+export const figure = (n: number) => inr(round2(n)).replace("₹", "");
 
 /** A typed amount as a number, or null when it is not a usable amount. Commas and the rupee sign are allowed. */
 export function parseAmount(text: string): number | null {
