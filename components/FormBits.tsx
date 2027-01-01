@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { inr, previewSum } from "@/lib/money";
 
 // Small pieces the forms share: a picture in front of each section's name.
 const PATHS = {
@@ -62,5 +63,21 @@ export function Setting({ icon, name, value, set, open, onToggle, children }: {
       </button>
       {open && <div className="setting-body" id={id}>{children}</div>}
     </div>
+  );
+}
+
+export const signed = (n: number) => `${n < 0 ? "− " : ""}${inr(Math.abs(n))}`;
+
+/** What to say when `parseSum` could not read an amount. */
+export const sumError = (text: string) => text.trim().startsWith("=") ? "That sum doesn’t work out. Try one like =5000+2500*2; it can’t come to less than zero." : "Enter a number, like 25,000, or a sum, like =5000+2500.";
+
+/** An amount field that takes a sum: while one is typed its answer stands above the field, faint, before anything is saved. */
+export function SumField({ text, children }: { text: string; children: React.ReactNode }) {
+  const p = previewSum(text);
+  return (
+    <span className="sum-field">
+      {children}
+      <output className={`sum-live ${p?.bad ? "is-bad" : ""}`}>{p && <span>{p.value !== undefined && <strong>{signed(p.value)}</strong>}{p.partial ? " so far" : p.note ? ` ${p.note}` : ""}</span>}</output>
+    </span>
   );
 }

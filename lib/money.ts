@@ -93,6 +93,8 @@ export interface MoneyEntry {
   actual: number | null;
   paid_at: string | null;
   skipped: boolean;
+  // The sum the amount was typed as in Money v2. Absent until 0032_money_expected_sums.sql has been run.
+  amount_sum?: string | null;
 }
 
 /** A request to add, change or delete a shared item. It takes effect once everyone it is waiting on has approved. */

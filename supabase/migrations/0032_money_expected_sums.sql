@@ -1,9 +1,10 @@
--- Money v2: an expected amount typed as a sum, like =5000+2500*2, keeps the sum beside its answer, so editing it
--- shows how it was worked out. Null for a plain amount.
--- Until this has been run, sums still work but only their answer is kept.
+-- Money v2: an amount typed as a sum, like =5000+2500*2, keeps the sum beside its answer, so editing it shows how
+-- it was worked out: a bank's expected amounts, and a month's amount of an item. Null for a plain amount.
+-- Until this has been run, sums still work but only their answer is kept. Safe to run more than once.
 
 alter table public.money_expected add column if not exists income_sum text check (length(income_sum) <= 200);
 alter table public.money_expected add column if not exists expense_sum text check (length(expense_sum) <= 200);
+alter table public.money_entries add column if not exists amount_sum text check (length(amount_sum) <= 200);
 
 -- Same function as in 0031, now carrying the sums through an import or a restore. (money_snapshot already takes every column.)
 create or replace function public.money_replace(p jsonb, p_label text) returns void

@@ -10,7 +10,8 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, previewSum, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { SumField, signed, sumError } from "./FormBits";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -656,15 +657,7 @@ function InlineField({ value, label, numeric, sums, placeholder, onSave, onCance
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); finish(e.key === "Enter"); } }}
     />
   );
-  if (!sums) return field;
-  // While a sum is typed its answer stands above the field, faint, before anything is saved.
-  const p = previewSum(v);
-  return (
-    <span className="sum-field">
-      {field}
-      <output className={`sum-live ${p?.bad ? "is-bad" : ""}`}>{p && <span>{p.value !== undefined && <strong>{signed(p.value)}</strong>}{p.partial ? " so far" : p.note ? ` ${p.note}` : ""}</span>}</output>
-    </span>
-  );
+  return sums ? <SumField text={v}>{field}</SumField> : field;
 }
 
 /** A new bank, typed into the summary where it will sit: its name, what it holds today, then Enter. */
@@ -685,7 +678,6 @@ function NewBank({ onAdd, onCancel }: { onAdd: (name: string, balance: string) =
   );
 }
 
-const signed = (n: number) => `${n < 0 ? "− " : ""}${inr(Math.abs(n))}`;
 const jumpToBank = (id: string) => document.getElementById(`bank-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 /** Keeping the banks, in place, on either Banks view: add, rename, archive, restore, and type what each holds today. */
@@ -963,7 +955,7 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
   const save = (b: Bank, side: Side, text: string) => {
     const n = parseSum(text);
     if (n === null) {
-      ctx.toast("error", text.trim().startsWith("=") ? "That sum doesn’t work out. Try one like =5000+2500*2; it can’t come to less than zero." : "Enter a number, like 25,000, or a sum, like =5000+2500. Enter 0 to clear it.");
+      ctx.toast("error", `${sumError(text)} Enter 0 to clear it.`);
       return false;
     }
     setTyping(null);
@@ -1026,16 +1018,17 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
               </div>
               <ol className="ledger v2-ledger" aria-label={`${b.name} this month`}>
                 {line(<>Bank balance{b.balance_at && <small> {DateTime.fromISO(b.balance_at).toFormat("d LLL")}</small>}{who(b) && <small>, by {who(b)}</small>}</>, signed(m.balance), neg(m.balance))}
-                <li className="v2-row v2-cols" aria-hidden><span>Expense</span><span className="v2-amt">Amount</span></li>
+                <li className="v2-row v2-cols" aria-hidden><span>Date</span><span>Expense</span><span className="v2-amt">Amount</span></li>
                 {rows.length === 0 && <li className="v2-row"><span className="muted">No expenses this month.</span></li>}
                 {rows.map((l) => (
                   <li key={l.item.id} className={`ledger-row v2-item ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
                     <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? "mark not paid" : "mark paid"}`} onClick={() => onToggle(l)}>
                       {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                     </button>
+                    <span className="v2-date" title={dueLabel(l)}>{l.dates.length > 1 ? `${l.dates.length} times` : DateTime.fromISO(l.dates[0]).toFormat("d LLL")}</span>
                     <button className="ledger-what" onClick={() => onOpen(l)}>
                       <span className="ledger-name">{l.item.name}</span>
-                      <span className="ledger-when">{dueLabel(l)}{l.skipped ? ", skipped" : l.paid ? ", paid" : ""}</span>
+                      {l.skipped && <span className="ledger-when">Skipped</span>}
                     </button>
                     <span className="v2-amt">{inr(expected(l))}</span>
                   </li>
