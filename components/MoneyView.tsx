@@ -933,7 +933,8 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onPaid, 
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
     b, tone: TONES[view.banks.indexOf(b) % TONES.length],
     m: bankMonthV2(b, lines, extraOf(b)),
-    rows: spend.filter((l) => l.item.bank_id === b.id).sort((x, y) => x.dates[0].localeCompare(y.dates[0])),
+    // Still to pay on top, paid and skipped below; each part by date.
+    rows: spend.filter((l) => l.item.bank_id === b.id).sort((x, y) => Number(x.paid || x.skipped) - Number(y.paid || y.skipped) || x.dates[0].localeCompare(y.dates[0])),
   }));
   // Expenses no bank on show pays for: said on their own, so nothing drops out of the sums unseen.
   const stray = spend.filter((l) => !banks.some((x) => x.b.id === l.item.bank_id));
