@@ -439,6 +439,22 @@ export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[], off
   return { balance, income, expense, received, unpaid, budget: round2(balance + income - expense), actual: round2(balance + received - unpaid) };
 }
 
+/** What a bank may still see in a month beyond the budget. Typed by hand on Money v2; counts only in the expected balance. */
+export interface Expected { bank_id: string; month: string; income: number; expense: number }
+/**
+ * A bank's month on Money v2.
+ *   actual: the balance typed in, minus the month's expenses not yet paid (a paid one has left the balance already).
+ *   expected: actual, plus the income and minus the extra expenses expected by hand.
+ * Income items of the budget are not counted: money that has arrived is in the balance, and the rest is typed as expected.
+ */
+export function bankMonthV2(bank: Pick<Bank, "id" | "balance">, lines: Line[], extra?: Pick<Expected, "income" | "expense">) {
+  const balance = Number(bank.balance);
+  const expenses = totals(lines.filter((l) => l.item.bank_id === bank.id), "expense").due;
+  const actual = round2(balance - expenses);
+  const moreIn = Number(extra?.income ?? 0), moreOut = Number(extra?.expense ?? 0);
+  return { balance, expenses, actual, moreIn, moreOut, expected: round2(actual + moreIn - moreOut) };
+}
+
 /** Items left out by hand on the Banks tab, by item id: of the plan (`budget`), of Actual (`actual`). */
 export interface BankOff { budget: ReadonlySet<string>; actual: ReadonlySet<string> }
 const NO_OFF: BankOff = { budget: new Set(), actual: new Set() };

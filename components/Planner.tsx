@@ -93,7 +93,7 @@ export default function Planner() {
   const linked = useRef(false); // arrived by an invite or password link: those open on the Time side
   useEffect(() => {
     if (money.status === "loading") return;
-    setMode((m) => m ?? (money.status === "on" && money.lastMode === "money" && !linked.current ? "money" : "time"));
+    setMode((m) => m ?? (money.status === "on" && !linked.current ? money.lastMode : "time"));
   }, [money.status, money.lastMode]);
   const switchMode = (m: Mode) => {
     setMode(m);
@@ -292,7 +292,7 @@ export default function Planner() {
   // A search result: go to its side and page, and open it.
   const openHit = (h: Hit) => {
     setSearching(false);
-    const want: Mode = h.kind === "money" ? "money" : "time";
+    const want: Mode = h.kind !== "money" ? "time" : mode === "money2" ? "money2" : "money";
     if (mode !== want) switchMode(want);
     if (view === "settings") setView(beforeSettings.current);
     if (h.kind === "money") return setMoneyOpen({ ...h.item }); // a fresh object, so picking it again reopens it
@@ -307,7 +307,7 @@ export default function Planner() {
   };
 
   // Settings belongs to both sides; everything else on screen follows the mode.
-  const showMoney = mode === "money" && view !== "settings";
+  const showMoney = mode !== "time" && view !== "settings";
 
   if (loading || !view || !mode) {
     return (
@@ -342,8 +342,8 @@ export default function Planner() {
         </div>
       </header>
 
-      {/* The two sides of the app: in the middle of the header on a wide screen, the bottom bar on a phone, where
-          the Add button sits in the notch between them. Money shows a lock until it has been turned on.
+      {/* The sides of the app (Money v2 is the new Money, beside the old one while it is tried out): in the middle of the header on a wide screen, the bottom bar on a phone, where
+          the Add button sits in the notch after Money. Money shows a lock until it has been turned on.
           Outside the header for the same reason as the Add button: a blurred ancestor would pin it to itself. */}
       <div className="mode-switch" role="group" aria-label="Side of the planner" data-mode={mode}>
         <button className={mode === "time" ? "is-active" : ""} aria-pressed={mode === "time"} onClick={() => switchMode("time")}>
@@ -357,6 +357,10 @@ export default function Planner() {
               : <path d="M4 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 7.5v-1a2 2 0 0 1 2-2h10M16 13.5h.01" />}
           </svg>
           Money
+        </button>
+        <button className={mode === "money2" ? "is-active" : ""} aria-pressed={mode === "money2"} aria-label={money.status === "off" ? "Money v2, not turned on yet" : undefined} onClick={() => switchMode("money2")}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.5 9.5L12 4l8.5 5.5zM6 10v7M10 10v7M14 10v7M18 10v7M3.5 20h17" /></svg>
+          Money v2
         </button>
       </div>
       {/* Outside the header: the header blurs what is behind it, and a blurred ancestor would pin this fixed button to itself. */}
@@ -400,7 +404,7 @@ export default function Planner() {
         </div>
       )}
 
-      {showMoney ? <MoneyView ctx={ctx} money={money} circles={live} openItem={moneyOpen} /> : <main className={`main ${panel ? "has-panel" : ""}`}>
+      {showMoney ? <MoneyView key={mode} v2={mode === "money2"} ctx={ctx} money={money} circles={live} openItem={moneyOpen} /> : <main className={`main ${panel ? "has-panel" : ""}`}>
         <section className="content">
           {view === "week" && (
             <div className="week-layout">

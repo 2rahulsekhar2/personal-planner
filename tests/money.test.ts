@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
+import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
 import { byPlace, movedTo, oneAName } from "@/lib/money";
 
 const item = (over: Partial<MoneyItem>): MoneyItem => ({
@@ -92,6 +92,12 @@ describe("a month's lines and totals", () => {
     expect(bankMonth({ id: "b1", balance: 5000 }, paid).actual).toBe(93500); // the salary is in once it is ticked
     expect(bankMonth({ id: "b2", balance: 100 }, lines)).toMatchObject({ budget: 100, actual: 100 }); // a skipped bill counts in neither
     expect(bankLedger({ id: "b2", balance: 100 }, lines).map((r) => r.balance)).toEqual([100]); // skipped moves nothing
+  });
+  it("gives a bank's month on Money v2: unpaid expenses off the balance, then what is expected by hand", () => {
+    // Milk (1,500) is unpaid. Wifi is paid and the salary is only planned, so neither counts.
+    expect(bankMonthV2({ id: "b1", balance: 5000 }, lines)).toEqual({ balance: 5000, expenses: 1500, actual: 3500, moreIn: 0, moreOut: 0, expected: 3500 });
+    expect(bankMonthV2({ id: "b1", balance: 5000 }, lines, { income: 10000, expense: 250.5 })).toMatchObject({ actual: 3500, expected: 13249.5 });
+    expect(bankMonthV2({ id: "b2", balance: 100 }, lines).actual).toBe(100); // its only expense is skipped
   });
   it("leaves out of a bank's month the items left out by hand", () => {
     const none = new Set<string>(), milk = new Set(["milk"]);
