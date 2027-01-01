@@ -1007,29 +1007,31 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
       <div className="bank-grid">
         {/* Longest first, as on Money: on a wide screen the columns fill top to bottom. */}
         {[...banks].sort((x, y) => y.rows.length - x.rows.length).map(({ b, m, rows, tone }) => {
-          const live = rows.filter((l) => !l.skipped);
           const line = (label: React.ReactNode, value: React.ReactNode, cls = "") => <li className={`v2-row ${cls}`}><span>{label}</span><span className="v2-amt">{value}</span></li>;
           return (
             <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone}`}>
               <div className="bank-head">
                 <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
                 <h2>{b.name}</h2>
-                {live.length > 0 && <span className="ledger-when">{live.filter((l) => l.paid).length} of {live.length} paid</span>}
+                <span className="v2-bal">
+                  <strong className={neg(m.balance)}>{signed(m.balance)}</strong>
+                  <small>Bank balance{b.balance_at && ` ${DateTime.fromISO(b.balance_at).toFormat("d LLL")}`}{who(b) && `, by ${who(b)}`}</small>
+                </span>
               </div>
               <ol className="ledger v2-ledger" aria-label={`${b.name} this month`}>
-                {line(<>Bank balance{b.balance_at && <small> {DateTime.fromISO(b.balance_at).toFormat("d LLL")}</small>}{who(b) && <small>, by {who(b)}</small>}</>, signed(m.balance), neg(m.balance))}
-                <li className="v2-row v2-cols" aria-hidden><span>Date</span><span>Expense</span><span className="v2-amt">Amount</span></li>
+                <li className="v2-row v2-cols" aria-hidden><span>Date</span><span>Expense</span><span>Status</span><span className="v2-amt">Amount</span></li>
                 {rows.length === 0 && <li className="v2-row"><span className="muted">No expenses this month.</span></li>}
                 {rows.map((l) => (
                   <li key={l.item.id} className={`ledger-row v2-item ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
-                    <button className={`task-check ${l.paid ? "is-checked" : ""}`} disabled={l.skipped || !canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: ${l.paid ? "mark not paid" : "mark paid"}`} onClick={() => onToggle(l)}>
-                      {l.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-                    </button>
                     <span className="v2-date" title={dueLabel(l)}>{l.dates.length > 1 ? `${l.dates.length} times` : DateTime.fromISO(l.dates[0]).toFormat("d LLL")}</span>
                     <button className="ledger-what" onClick={() => onOpen(l)}>
                       <span className="ledger-name">{l.item.name}</span>
-                      {l.skipped && <span className="ledger-when">Skipped</span>}
                     </button>
+                    {l.skipped ? <span className="v2-date">Skipped</span> : (
+                      <button className={`v2-paid ${l.paid ? "is-on" : ""}`} disabled={!canEdit} aria-pressed={l.paid} aria-label={`${l.item.name}: paid`} title={l.paid ? "Mark not paid" : "Mark paid"} onClick={() => onToggle(l)}>
+                        {l.paid && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}Paid
+                      </button>
+                    )}
                     <span className="v2-amt">{inr(expected(l))}</span>
                   </li>
                 ))}
