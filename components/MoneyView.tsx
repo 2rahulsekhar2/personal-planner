@@ -929,7 +929,7 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
   // Expenses no bank on show pays for: said on their own, so nothing drops out of the sums unseen.
   const stray = spend.filter((l) => !banks.some((x) => x.b.id === l.item.bank_id));
   const strayCard = stray.length > 0 && (
-    <section className="card bank">
+    <section className="card bank v2-stray">
       <div className="bank-head"><span className="kit-mono is-none" aria-hidden>?</span><h2>Not in a bank above</h2></div>
       <p className="hint">These are not counted in any balance. Open one to choose its bank.</p>
       <Lines flat lines={stray} onToggle={onToggle} onOpen={onOpen} locked={!canEdit} empty="" />
@@ -1719,7 +1719,7 @@ export default function MoneyView({ ctx, money, circles, openItem, v2 = false }:
         {panel && (
           <Panel title={panel.kind === "line" ? monthLabel(lineYm) : `${panelItem ? "Edit" : "New"} ${formKind} item`} onClose={close}>
             {panel.kind === "line"
-              ? panelLine ? <MoneyLineForm key={`${panelLine.item.id}-${lineYm}-${panelLine.paid}-${panelLine.skipped}-${panelLine.actual}-${panelLine.budget}`} ctx={ctx} money={money} line={panelLine} ym={lineYm} shared={!!scope} canEdit={canEdit} onEditItem={() => setPanel({ kind: "item", id: panelLine.item.id })} onDone={close} /> : <p className="muted">This item is not in {monthLabel(lineYm)}.</p>
+              ? panelLine ? <MoneyLineForm key={`${panelLine.item.id}-${lineYm}-${panelLine.paid}-${panelLine.skipped}-${panelLine.actual}-${panelLine.budget}`} ctx={ctx} money={money} line={panelLine} ym={lineYm} single={v2} shared={!!scope} canEdit={canEdit} onEditItem={() => setPanel({ kind: "item", id: panelLine.item.id })} onDone={close} /> : <p className="muted">This item is not in {monthLabel(lineYm)}.</p>
               : <MoneyItemForm key={panel.again?.id ?? (panel.id && `${panel.id}-${panel.addOn ?? ""}`) ?? (panel.copy ? `copy-${panel.copy}` : `new-${panel.as}-${panel.date}-${sid}`)} date={panel.date} ctx={ctx} money={view} scope={scope} canEdit={canEdit} existing={panelItem} again={panel.again} copy={panelCopy} addOn={panel.addOn} kind={panel.as} onKind={setFormKind}
                   onCopy={panelItem ? () => setPanel({ kind: "item", copy: panelItem.id }) : undefined} onDone={close} />}
           </Panel>

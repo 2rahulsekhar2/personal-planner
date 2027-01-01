@@ -1388,6 +1388,8 @@ button.ledger-amt:disabled { cursor: default; }
 .v2-ledger .ledger-row.v2-item { grid-template: none / 22px minmax(0, 1fr) auto; }
 .v2-ledger .ledger-row.v2-item > * { grid-area: auto; }
 .v2-item:is(.is-done, .is-skipped) .v2-amt { color: var(--muted); font-weight: 400; text-decoration: line-through; }
+/* One amount an item here: no "of" or "usually" under it. */
+.v2-stray .money-amt > strong ~ span { display: none; }
 .v2-close { margin-top: 6px; border-top: 3px double var(--line-2); font-weight: 600; }
 .v2-close .v2-amt { font-size: 19px; letter-spacing: -.01em; }
 .ledger.v2-soft { font-size: 13px; }
@@ -1762,6 +1764,7 @@ button.kit-token.is-act:hover { background: color-mix(in srgb, var(--a-bg) 34%, 
 .line-form.is-out .line-way { color: var(--accent-text); }
 .line-form.is-in .line-way { color: var(--ok); }
 .line-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.line-figures.is-one { grid-template-columns: 1fr; }
 .line-figures input { min-height: 52px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .line-figures input::placeholder { font-weight: 500; }
 .line-lock { margin-left: 5px; vertical-align: -1px; }

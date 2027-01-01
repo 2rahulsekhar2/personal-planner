@@ -394,6 +394,16 @@ export function monthLines(items: MoneyItem[], entries: MoneyEntry[], increases:
 
 /** What a line is expected to come to: the actual amount once known, the budget until then. */
 export const expected = (l: Line) => l.actual ?? l.budget;
+/**
+ * What to save when a month has one amount, both plan and fact (Money v2). Unchanged, nothing: a figure worked out from
+ * parts stays live. Changed, it becomes the month's budget and any separate actual goes; but a shared budget is agreed
+ * by the circle, and a computed item's parts outrank its budget, so there it is kept as the actual.
+ */
+export function oneAmount(line: Line, amount: number, shared: boolean): Partial<Pick<MoneyEntry, "budget" | "actual">> {
+  if (amount === expected(line)) return {};
+  if (shared || line.item.formula) return { actual: amount };
+  return { budget: amount === line.rule ? null : amount, actual: null };
+}
 /** What the month before `nowYm` left open: its lines neither paid or received, nor skipped. Each has to be answered once the new month starts. */
 export const carryOver = (items: MoneyItem[], entries: MoneyEntry[], increases: Increase[], nowYm: string) => monthLines(items, entries, increases, shiftMonth(nowYm, -1)).filter((l) => !l.paid && !l.skipped);
 /** A repeating item's open month carried into this one: a one-time item for what was due, named after the month it came from. */
