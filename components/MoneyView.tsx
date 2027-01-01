@@ -1014,8 +1014,8 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
                 <span className={`kit-mono act-${tone}`} aria-hidden>{b.name.trim()[0]?.toUpperCase()}</span>
                 <h2>{b.name}</h2>
                 <span className="v2-bal">
-                  <strong className={neg(m.balance)}>{signed(m.balance)}</strong>
                   <small>Bank balance{b.balance_at && ` ${DateTime.fromISO(b.balance_at).toFormat("d LLL")}`}{who(b) && `, by ${who(b)}`}</small>
+                  <strong className={neg(m.balance)}>{signed(m.balance)}</strong>
                 </span>
               </div>
               <ol className="ledger v2-ledger" aria-label={`${b.name} this month`}>
