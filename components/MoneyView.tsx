@@ -919,12 +919,15 @@ function Banks({ ctx, scope, view, lines, canEdit, who, onToggle, onOpen }: { ct
  * the actual balance. Then, fainter, what may still come or go beyond the budget (typed) and the balance with it.
  * Under it a page a bank: its expenses, the same actual balance, and the expected part fainter below.
  */
-function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }: { ctx: PlannerCtx; scope: Circle | null; view: MoneyCtx; lines: Line[]; ym: string; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onOpen: (l: Line) => void }) {
+function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onPaid, onOpen }: { ctx: PlannerCtx; scope: Circle | null; view: MoneyCtx; lines: Line[]; ym: string; canEdit: boolean; who: (b: MoneyCtx["banks"][number]) => string; onToggle: (l: Line) => void; onPaid: (ls: Line[]) => Promise<boolean>; onOpen: (l: Line) => void }) {
   type Bank = MoneyCtx["banks"][number];
   type Side = "income" | "expense";
   const { mine, write, nameCell, balanceCell, adding, newBank, addButton, archivedRow } = useBankEdits(ctx, scope, view, canEdit);
   // The expected figure being typed. `at`: it stands both in the summary and on the bank's page.
   const [typing, setTyping] = useState<{ id: string; side: Side; at: "sum" | "page" } | null>(null);
+  // Items ticked to see what they come to, or to mark paid together. Each bank's page totals its own.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const pick = (ids: string[], on: boolean) => setPicked((was) => { const next = new Set(was); ids.forEach((id) => (on ? next.add(id) : next.delete(id))); return next; });
   const spend = lines.filter((l) => l.item.kind === "expense");
   const extraOf = (b: Bank) => view.expected?.find((e) => e.bank_id === b.id && e.month.slice(0, 7) === ym);
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
@@ -1007,6 +1010,9 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
       <div className="bank-grid">
         {/* Longest first, as on Money: on a wide screen the columns fill top to bottom. */}
         {[...banks].sort((x, y) => y.rows.length - x.rows.length).map(({ b, m, rows, tone }) => {
+          const chosen = rows.filter((l) => picked.has(l.item.id) && !l.skipped);
+          const unpaid = chosen.filter((l) => !l.paid);
+          const clear = () => pick(chosen.map((l) => l.item.id), false);
           const line = (label: React.ReactNode, value: React.ReactNode, cls = "") => <li className={`v2-row ${cls}`}><span>{label}</span><span className="v2-amt">{value}</span></li>;
           return (
             <section key={b.id} id={`bank-${b.id}`} className={`card bank act-${tone}`}>
@@ -1022,8 +1028,11 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
                 <li className="v2-row v2-cols" aria-hidden><span>Date</span><span>Expense</span><span>Status</span><span className="v2-amt">Amount</span></li>
                 {rows.length === 0 && <li className="v2-row"><span className="muted">No expenses this month.</span></li>}
                 {rows.map((l) => (
-                  <li key={l.item.id} className={`ledger-row v2-item ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""}`}>
-                    <span className="v2-date" title={dueLabel(l)}>{l.dates.length > 1 ? `${l.dates.length} times` : DateTime.fromISO(l.dates[0]).toFormat("d LLL")}</span>
+                  <li key={l.item.id} className={`ledger-row v2-item ${l.paid ? "is-done" : ""} ${l.skipped ? "is-skipped" : ""} ${chosen.includes(l) ? "is-picked" : ""}`}>
+                    <label className="v2-pick" title={dueLabel(l)}>
+                      <input type="checkbox" aria-label={`Select ${l.item.name}`} disabled={l.skipped} checked={chosen.includes(l)} onChange={(e) => pick([l.item.id], e.target.checked)} />
+                      <span className="v2-date">{l.dates.length > 1 ? `${l.dates.length} times` : DateTime.fromISO(l.dates[0]).toFormat("d LLL")}</span>
+                    </label>
                     <button className="ledger-what" onClick={() => onOpen(l)}>
                       <span className="ledger-name">{l.item.name}</span>
                     </button>
@@ -1035,6 +1044,13 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
                     <span className="v2-amt">{inr(expected(l))}</span>
                   </li>
                 ))}
+                {chosen.length > 0 && (
+                  <li className="v2-picked">
+                    <span role="status"><small>{chosen.length} selected</small><strong>{inr(round2(chosen.reduce((n, l) => n + expected(l), 0)))}</strong></span>
+                    <button className="btn btn-sm" onClick={clear}>Clear</button>
+                    {canEdit && unpaid.length > 0 && <button className="btn btn-sm btn-primary" onClick={async () => { if (await onPaid(unpaid)) clear(); }}>Mark {unpaid.length} paid</button>}
+                  </li>
+                )}
                 {line("Actual balance", signed(m.actual), `v2-close ${neg(m.actual)}`)}
               </ol>
               <ol className="ledger v2-soft" aria-label={`${b.name}, expected`}>
@@ -1516,6 +1532,7 @@ export default function MoneyView({ ctx, money, circles, openItem, v2 = false }:
     if (error && error.code !== "23505") return ctx.toast("error", `Couldn’t save: ${error.message}`);
     await money.reload();
     ctx.toast("ok", done);
+    return true;
   };
   // Each line of a rearranged list is given its place. A place belongs to the item, so it holds in every month.
   // shortcut: one request a line, fine for a list of a few dozen; make it one database function if lists grow long.
@@ -1537,6 +1554,11 @@ export default function MoneyView({ ctx, money, circles, openItem, v2 = false }:
   const togglePaid = (l: Line) => {
     const word = l.item.kind === "expense" ? "paid" : "received";
     return write(supabase.from("money_entries").upsert({ item_id: l.item.id, month: `${ym}-01`, paid_at: l.paid ? null : new Date().toISOString() }), l.paid ? `${l.item.name} marked not ${word}` : `${l.item.name} ${word}`);
+  };
+  /** Several expenses marked paid in one save: all of them, or none. */
+  const payAll = async (ls: Line[]) => {
+    const paid_at = new Date().toISOString();
+    return !!(await write(supabase.from("money_entries").upsert(ls.map((l) => ({ item_id: l.item.id, month: `${ym}-01`, paid_at }))), ls.length === 1 ? `${ls[0].item.name} paid` : `${ls.length} items paid`));
   };
   const setPlanned = (on: boolean) => {
     if (on) return write(supabase.from("money_months").insert({ month: `${ym}-01`, ...(money.shared ? { circle_id: sid } : {}) }), `${monthLabel(ym)} marked as planned`);
@@ -1714,7 +1736,7 @@ export default function MoneyView({ ctx, money, circles, openItem, v2 = false }:
 
             {tab === "banks" && (
               <div className="banks-zoom" style={{ zoom: banksZoom.zoom }}>
-                {v2 ? <BanksV2 key={ym} ym={ym} ctx={ctx} scope={scope} view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} />
+                {v2 ? <BanksV2 key={ym} ym={ym} ctx={ctx} scope={scope} view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onPaid={payAll} onOpen={openLine} />
                   : <Banks ctx={ctx} scope={scope} view={view} lines={lines} canEdit={canEdit} who={(b) => (scope ? nameOf(scope, b.user_id ?? "", ctx.userId).replace("You", "you") : "")} onToggle={togglePaid} onOpen={openLine} />}
               </div>
             )}

@@ -1400,11 +1400,22 @@ button.ledger-amt:disabled { cursor: default; }
 .v2-cols .v2-amt { font-weight: 500; }
 .v2-ledger .ledger-row.v2-item { grid-template: none / var(--v2-cols); column-gap: 12px; }
 /* Set widths, so the buttons and amounts line up from row to row. */
-.v2-ledger { --v2-cols: 46px minmax(0, 1fr) 64px minmax(96px, auto); }
+.v2-ledger { --v2-cols: 68px minmax(0, 1fr) 64px minmax(96px, auto); }
 .v2-paid { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .v2-paid:hover:enabled { border-color: var(--ok); color: var(--ok); }
 .v2-paid.is-on { border-color: transparent; background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); font-weight: 600; }
 .v2-paid:disabled { cursor: default; }
+.v2-cols > :first-child { padding-left: 24px; }
+.v2-pick { display: flex; align-items: center; gap: 8px; align-self: stretch; margin-block: -6px; cursor: pointer; }
+.v2-pick input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+.v2-pick:not(:hover) input:not(:checked, :focus-visible) { opacity: .5; }
+.v2-pick:has(:disabled) { cursor: default; }
+.v2-item.is-picked { background: var(--accent-soft); }
+/* Stays in view down a long list, clear of the round add button. */
+.v2-picked { position: sticky; bottom: 92px; z-index: 1; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface-2); }
+.v2-picked > span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; margin-right: auto; }
+.v2-picked small { font-size: 12px; color: var(--muted); }
+.v2-picked strong { font-weight: 600; }
 .v2-bal { display: flex; align-items: baseline; gap: 16px; margin-left: auto; padding-right: 12px; text-align: right; white-space: nowrap; }
 .v2-bal strong { font-weight: 600; }
 .v2-bal strong.is-neg { color: var(--danger); }
