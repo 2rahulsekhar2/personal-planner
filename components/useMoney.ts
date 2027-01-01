@@ -22,6 +22,8 @@ const EMPTY = {
   repeatOn: false, // true once the days a repeating item falls on can be chosen (0027_money_repeat_on.sql)
   schedules: false, // true once an item can come in more than one way (0026_money_schedules.sql)
   expected: null as Expected[] | null, // null until expected amounts can be kept (0031_money_expected.sql)
+  expectedSums: false, // true once the sum behind an expected amount can be kept too (0032_money_expected_sums.sql)
+  entrySums: false, // the same for a month's amount of an item
   typeOrdering: false, // true once a type's group can be given a place too (0025_money_type_order.sql)
 };
 
@@ -50,12 +52,12 @@ export function useMoney(ctx: PlannerCtx) {
     if (!active.length) return setStatus("off");
     const c = shared ? ", circle_id" : "";
     // The API returns at most 1000 rows a request, and an imported budget has more month entries than that.
-    const allEntries = async () => {
+    const allEntries = async (sums: boolean) => {
       const rows: MoneyEntry[] = [];
       for (;;) {
-        const page = await supabase.from("money_entries").select("item_id, month, budget, actual, paid_at, skipped").order("item_id").order("month").range(rows.length, rows.length + 999);
+        const page = await supabase.from("money_entries").select(`item_id, month, budget, actual, paid_at, skipped${sums ? ", amount_sum" : ""}`).order("item_id").order("month").range(rows.length, rows.length + 999);
         if (page.error) return { data: rows, error: page.error };
-        rows.push(...(page.data as MoneyEntry[]));
+        rows.push(...(page.data as unknown as MoneyEntry[]));
         if (page.data.length < 1000) return { data: rows, error: null };
       }
     };
@@ -66,20 +68,25 @@ export function useMoney(ctx: PlannerCtx) {
     // shortcut: loads every item and month entry at once, fine for one household; load entries by month range if this grows past a few thousand rows
     // Without 0025 there is no sort_order on a type: then they load without it, and the groups cannot be moved.
     const loadTypes = (placed: boolean) => supabase.from("money_types").select(`id, name, kind, archived_at${placed ? ", sort_order" : ""}${c}`).order("name");
-    const [banks, firstTypes, increases, people, items, entries, months, proposals, approvals, expected] = await Promise.all([
+    const loadExpected = (sums: boolean) => supabase.from("money_expected").select(`bank_id, month, income, expense${sums ? ", income_sum, expense_sum" : ""}`);
+    const [banks, firstTypes, increases, people, items, firstEntries, months, proposals, approvals, firstExpected] = await Promise.all([
       supabase.from("money_banks").select(`id, user_id, name, balance, balance_at, archived_at${c}`).order("name"),
       loadTypes(true),
       supabase.from("money_increases").select(`id, name, percent, archived_at${c}`).order("percent"),
       supabase.from("money_people").select(`id, name, relationship, archived_at${shared ? ", circle_id, member_id" : ""}`).order("created_at"),
       loadItems(LATER.length),
-      allEntries(),
+      allEntries(true),
       supabase.from("money_months").select(`month, user_id${c}`),
       shared ? supabase.from("money_proposals").select("id, circle_id, item_id, action, payload, created_by, status, reason").in("status", ["pending", "rejected"]).order("created_at") : { data: [], error: null },
       shared ? supabase.from("money_approvals").select("proposal_id, user_id") : { data: [], error: null },
-      supabase.from("money_expected").select("bank_id, month, income, expense"),
+      loadExpected(true),
     ]);
     const typeOrdering = !firstTypes.error;
     const types = typeOrdering ? firstTypes : await loadTypes(false);
+    const expectedSums = !firstExpected.error;
+    const expected = expectedSums ? firstExpected : await loadExpected(false);
+    const entrySums = !firstEntries.error;
+    const entries = entrySums ? firstEntries : await allEntries(false);
     let later = LATER.length;
     let itemRows = items;
     while (itemRows.error && later > 0) itemRows = await loadItems(--later);
@@ -93,7 +100,7 @@ export function useMoney(ctx: PlannerCtx) {
         months: (months.data as unknown as PlannedMark[]).map((m) => ({ month: m.month.slice(0, 7), circle_id: m.circle_id ?? null, user_id: m.user_id })),
         proposals: proposals.data as Proposal[], approvals: approvals.data as { proposal_id: string; user_id: string }[],
         family: active.flatMap((s) => (s.circle_id ? [s.circle_id] : [])), shared, steps, loans, formulas, ordering, typeOrdering, schedules, repeatOn,
-        expected: expected.error ? null : (expected.data as Expected[]),
+        expected: expected.error ? null : (expected.data as unknown as Expected[]), expectedSums, entrySums,
       });
     }
     setStatus("on");

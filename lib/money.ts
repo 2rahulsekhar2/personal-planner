@@ -93,6 +93,8 @@ export interface MoneyEntry {
   actual: number | null;
   paid_at: string | null;
   skipped: boolean;
+  // The sum the amount was typed as in Money v2. Absent until 0032_money_expected_sums.sql has been run.
+  amount_sum?: string | null;
 }
 
 /** A request to add, change or delete a shared item. It takes effect once everyone it is waiting on has approved. */
@@ -450,7 +452,11 @@ export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[], off
 }
 
 /** What a bank may still see in a month beyond the budget. Typed by hand on Money v2; counts only in the expected balance. */
-export interface Expected { bank_id: string; month: string; income: number; expense: number }
+export interface Expected {
+  bank_id: string; month: string; income: number; expense: number;
+  // The sum an amount was typed as ("=5000+2500"). Absent until 0032_money_expected_sums.sql has been run.
+  income_sum?: string | null; expense_sum?: string | null;
+}
 /**
  * A bank's month on Money v2.
  *   actual: the balance typed in, minus the month's expenses not yet paid (a paid one has left the balance already).
@@ -571,6 +577,58 @@ export const inr = (n: number) => (Number.isInteger(n) ? whole : paise).format(n
 export function parseAmount(text: string): number | null {
   const n = Number(text.replace(/[₹,\s]/g, ""));
   return text.trim() && Number.isFinite(n) && n >= 0 && n < 1e12 ? round2(n) : null;
+}
+
+/** The pieces of a typed sum, without its "=", or null when something in it is not part of a sum. */
+function sumTokens(text: string): FormulaToken[] | null {
+  const OPS: Record<string, "+" | "-" | "*" | "/" | "(" | ")"> = { "+": "+", "-": "-", "−": "-", "*": "*", x: "*", "×": "*", "/": "/", "÷": "/", "(": "(", ")": ")" };
+  const tokens: FormulaToken[] = [];
+  let rest = text.trim();
+  while (rest) {
+    const num = rest.match(/^₹?\s*(\d[\d,]*(?:\.\d*)?|\.\d+)\s*(%?)/);
+    const op = OPS[rest[0].toLowerCase()];
+    const last = tokens[tokens.length - 1];
+    if (num) tokens.push({ t: num[2] ? "pct" : "num", v: Number(num[1].replaceAll(",", "")) });
+    else if (!op) return null;
+    // A plus with nothing to add to, as in =+5, says nothing.
+    else if (op !== "+" || (last && (last.t !== "op" || last.v === ")"))) tokens.push({ t: "op", v: op });
+    rest = rest.slice(num ? num[0].length : 1).trim();
+  }
+  return tokens;
+}
+/**
+ * A typed amount, or a sum when it starts with "=", as in Excel: + − × ÷ (also - * x /), brackets, and % (5% is 0.05).
+ * Null when it cannot be read, divides by zero, or comes to less than zero.
+ */
+export function parseSum(text: string): number | null {
+  const t = text.trim();
+  if (!t.startsWith("=")) return parseAmount(t);
+  const tokens = sumTokens(t.slice(1));
+  if (!tokens) return null;
+  const { value, error } = evalFormula(tokens, () => 0);
+  return error || value < 0 ? null : value;
+}
+/**
+ * What to show while a sum is being typed: its answer, or as far as it goes when it stops at an operator or in an open
+ * bracket (`partial`), or what it still needs (`note`). Null when there is nothing worth saying: no "=", or one plain number.
+ */
+export function previewSum(text: string): { value?: number; partial?: boolean; note?: string; bad?: boolean } | null {
+  const t = text.trim();
+  if (!t.startsWith("=")) return null;
+  // A decimal point or ₹ just typed is a number on its way.
+  const tokens = sumTokens(t.slice(1).replace(/(^|[^\d])[.₹]$/, "$1"));
+  if (!tokens) return { note: "Only numbers and + − × ÷ % ( )", bad: true };
+  const isOp = (x: FormulaToken | undefined, ...of: string[]) => x?.t === "op" && of.includes(x.v);
+  const typed = tokens.length;
+  while (isOp(tokens[tokens.length - 1], "+", "-", "*", "/", "(")) tokens.pop();
+  if (isOp(tokens[0], "*", "/") || !tokens.length) return { note: typed ? "Needs a number" : "Type a sum, like 500+250" };
+  const open = tokens.reduce((n, x) => n + (isOp(x, "(") ? 1 : isOp(x, ")") ? -1 : 0), 0);
+  const partial = tokens.length < typed || open > 0;
+  if (!partial && tokens.length === 1 && tokens[0].t === "num") return null;
+  for (let n = 0; n < open; n++) tokens.push({ t: "op", v: ")" });
+  const { value, error } = evalFormula(tokens, () => 0);
+  if (error) return { note: error === "zero" ? "Can’t divide by 0" : "Check the sum", bad: true };
+  return value < 0 && !partial ? { value, note: "can’t be below 0", bad: true } : { value, partial };
 }
 
 /**

@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import type { PlannerCtx } from "./usePlanner";
 import type { MoneyCtx } from "./useMoney";
-import { Named, Step } from "./FormBits";
+import { Named, Step, SumField, sumError } from "./FormBits";
 import { TONES } from "./MoneySetup";
-import { oneAmount, expected, amountPeriods, oneAName, evalFormula, formulaLoops, FREQ_LABELS, inr, loanEmi, loanNow, loanSchedule, monthLines, withParts, type FormulaToken, type Loan, monthLabel, parseAmount, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal, type RepeatOn } from "@/lib/money";
+import { oneAmount, expected, amountPeriods, oneAName, evalFormula, formulaLoops, FREQ_LABELS, inr, loanEmi, loanNow, loanSchedule, monthLines, withParts, type FormulaToken, type Loan, monthLabel, parseAmount, parseSum, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal, type RepeatOn } from "@/lib/money";
 import { isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 import { DateTime, Info } from "luxon";
@@ -543,10 +543,13 @@ export function MoneyItemForm({ ctx, money, scope, canEdit, existing, again, cop
 
 /**
  * One month of one item: its budget for that month alone, what was really paid, and whether to skip it.
- * `single` (Money v2): one amount instead of the two.
+ * `single` (Money v2): one amount instead of the two, which also takes a sum.
  */
 export function MoneyLineForm({ ctx, money, line, ym, single = false, shared, canEdit, onEditItem, onDone }: { ctx: PlannerCtx; money: MoneyCtx; line: Line; ym: string; single?: boolean; shared: boolean; canEdit: boolean; onEditItem: () => void; onDone: () => void }) {
-  const [budget, setBudget] = useState(String(single ? expected(line) : line.budget)); // with `single`, the one amount
+  // The sum the amount was typed as, unless the amount has since been changed some other way.
+  const sum = money.entries.find((e) => e.item_id === line.item.id && e.month.slice(0, 7) === ym)?.amount_sum;
+  const [budget, setBudget] = useState(single && sum && parseSum(sum) === expected(line) ? sum : String(single ? expected(line) : line.budget)); // with `single`, the one amount
+  const readBudget = single ? parseSum : parseAmount;
   // A computed line's actual comes from its parts until one is typed here; then the typed one wins.
   const [actual, setActual] = useState(line.actual === null || line.derived ? "" : String(line.actual));
   const [paid, setPaid] = useState(line.paid);
@@ -557,13 +560,14 @@ export function MoneyLineForm({ ctx, money, line, ym, single = false, shared, ca
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const b = parseAmount(budget);
+    const b = readBudget(budget);
+    if (single && b === null) return setError(sumError(budget));
     const a = actual.trim() ? parseAmount(actual) : null;
     if (b === null || (actual.trim() && a === null)) return setError("Enter amounts as numbers, for example 1499.");
     setSaving(true);
     const { error } = await ctx.supabase.from("money_entries").upsert({
       // On a shared item the month's own budget and "skip" would change the agreed plan: they are left alone.
-      item_id: line.item.id, month: `${ym}-01`, ...(single ? oneAmount(line, b, shared) : { actual: a, ...(shared ? {} : { budget: b === line.rule ? null : b }) }), ...(shared ? {} : { skipped }),
+      item_id: line.item.id, month: `${ym}-01`, ...(single ? { ...oneAmount(line, b, shared), ...(money.entrySums ? { amount_sum: budget.trim().startsWith("=") ? budget.trim() : null } : {}) } : { actual: a, ...(shared ? {} : { budget: b === line.rule ? null : b }) }), ...(shared ? {} : { skipped }),
       paid_at: paid ? (line.paid ? undefined : new Date().toISOString()) : null,
     });
     setSaving(false);
@@ -574,7 +578,7 @@ export function MoneyLineForm({ ctx, money, line, ym, single = false, shared, ca
   }
 
   // The month as it reads in the form now, for the gauge: how the real figure sits against the budget.
-  const b = parseAmount(budget) ?? 0;
+  const b = readBudget(budget) ?? 0;
   const typed = actual.trim() ? parseAmount(actual) : null;
   const real = skipped ? null : typed ?? (line.derived ? line.actual : paid ? b : null);
   const full = Math.max(b, real ?? 0, 1);
@@ -606,7 +610,8 @@ export function MoneyLineForm({ ctx, money, line, ym, single = false, shared, ca
         <div className="line-figures is-one">
           <label className="field">
             <span>Amount</span>
-            <input value={budget} onChange={(e) => setBudget(e.target.value)} inputMode="decimal" aria-label="Amount this month" autoFocus disabled={!canEdit} />
+            {/* No inputMode: a phone's number pad has no = or +. */}
+            <SumField text={budget}><input value={budget} onChange={(e) => { setBudget(e.target.value); setError(null); }} maxLength={200} placeholder="₹ or =" aria-label="Amount this month" autoFocus disabled={!canEdit} /></SumField>
           </label>
         </div>
       ) : (
@@ -633,7 +638,7 @@ export function MoneyLineForm({ ctx, money, line, ym, single = false, shared, ca
           </div>
         </>
       )}
-      {!shared && parseAmount(budget) !== line.rule && (
+      {!shared && readBudget(budget) !== line.rule && (
         <button type="button" className="chip chip-sm chip-dashed line-usual" onClick={() => setBudget(String(line.rule))} aria-label={`Use the usual ${single ? "amount" : "budget"}, ${inr(line.rule)}`}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 12a8 8 0 1 0 2.500-5.800M4 4.500v4h4" /></svg>{inr(line.rule)}
         </button>
