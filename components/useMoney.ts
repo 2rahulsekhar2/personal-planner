@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTabSync } from "./useTabSync";
 import type { PlannerCtx } from "./usePlanner";
-import type { Bank, Increase, MoneyEntry, MoneyItem, MoneyType, Person, Proposal } from "@/lib/money";
+import type { Bank, Expected, Increase, MoneyEntry, MoneyItem, MoneyType, Person, Proposal } from "@/lib/money";
 
-export type Mode = "time" | "money";
+export type Mode = "time" | "money" | "money2";
 // "missing": the database has no Money tables yet (0015_money.sql not run). "off": not turned on by this person.
 export type MoneyStatus = "loading" | "missing" | "off" | "on";
 /** A person's mark that a month is planned: private (circle_id null), or their part of a circle's agreement. */
@@ -21,6 +21,7 @@ const EMPTY = {
   ordering: false, // true once an item can be given a place in its list (0024_money_item_order.sql)
   repeatOn: false, // true once the days a repeating item falls on can be chosen (0027_money_repeat_on.sql)
   schedules: false, // true once an item can come in more than one way (0026_money_schedules.sql)
+  expected: null as Expected[] | null, // null until expected amounts can be kept (0031_money_expected.sql)
   typeOrdering: false, // true once a type's group can be given a place too (0025_money_type_order.sql)
 };
 
@@ -44,7 +45,7 @@ export function useMoney(ctx: PlannerCtx) {
     }
     const prof = await supabase.from("profiles").select("last_mode").maybeSingle();
     if (sub.error) return setStatus("missing");
-    if (prof.data?.last_mode === "money") setLastMode("money");
+    if (prof.data?.last_mode === "money" || prof.data?.last_mode === "money2") setLastMode(prof.data.last_mode);
     const active = (sub.data ?? []) as unknown as { circle_id?: string | null }[];
     if (!active.length) return setStatus("off");
     const c = shared ? ", circle_id" : "";
@@ -65,7 +66,7 @@ export function useMoney(ctx: PlannerCtx) {
     // shortcut: loads every item and month entry at once, fine for one household; load entries by month range if this grows past a few thousand rows
     // Without 0025 there is no sort_order on a type: then they load without it, and the groups cannot be moved.
     const loadTypes = (placed: boolean) => supabase.from("money_types").select(`id, name, kind, archived_at${placed ? ", sort_order" : ""}${c}`).order("name");
-    const [banks, firstTypes, increases, people, items, entries, months, proposals, approvals] = await Promise.all([
+    const [banks, firstTypes, increases, people, items, entries, months, proposals, approvals, expected] = await Promise.all([
       supabase.from("money_banks").select(`id, user_id, name, balance, balance_at, archived_at${c}`).order("name"),
       loadTypes(true),
       supabase.from("money_increases").select(`id, name, percent, archived_at${c}`).order("percent"),
@@ -75,6 +76,7 @@ export function useMoney(ctx: PlannerCtx) {
       supabase.from("money_months").select(`month, user_id${c}`),
       shared ? supabase.from("money_proposals").select("id, circle_id, item_id, action, payload, created_by, status, reason").in("status", ["pending", "rejected"]).order("created_at") : { data: [], error: null },
       shared ? supabase.from("money_approvals").select("proposal_id, user_id") : { data: [], error: null },
+      supabase.from("money_expected").select("bank_id, month, income, expense"),
     ]);
     const typeOrdering = !firstTypes.error;
     const types = typeOrdering ? firstTypes : await loadTypes(false);
@@ -91,6 +93,7 @@ export function useMoney(ctx: PlannerCtx) {
         months: (months.data as unknown as PlannedMark[]).map((m) => ({ month: m.month.slice(0, 7), circle_id: m.circle_id ?? null, user_id: m.user_id })),
         proposals: proposals.data as Proposal[], approvals: approvals.data as { proposal_id: string; user_id: string }[],
         family: active.flatMap((s) => (s.circle_id ? [s.circle_id] : [])), shared, steps, loans, formulas, ordering, typeOrdering, schedules, repeatOn,
+        expected: expected.error ? null : (expected.data as Expected[]),
       });
     }
     setStatus("on");

@@ -394,6 +394,16 @@ export function monthLines(items: MoneyItem[], entries: MoneyEntry[], increases:
 
 /** What a line is expected to come to: the actual amount once known, the budget until then. */
 export const expected = (l: Line) => l.actual ?? l.budget;
+/**
+ * What to save when a month has one amount, both plan and fact (Money v2). Unchanged, nothing: a figure worked out from
+ * parts stays live. Changed, it becomes the month's budget and any separate actual goes; but a shared budget is agreed
+ * by the circle, and a computed item's parts outrank its budget, so there it is kept as the actual.
+ */
+export function oneAmount(line: Line, amount: number, shared: boolean): Partial<Pick<MoneyEntry, "budget" | "actual">> {
+  if (amount === expected(line)) return {};
+  if (shared || line.item.formula) return { actual: amount };
+  return { budget: amount === line.rule ? null : amount, actual: null };
+}
 /** What the month before `nowYm` left open: its lines neither paid or received, nor skipped. Each has to be answered once the new month starts. */
 export const carryOver = (items: MoneyItem[], entries: MoneyEntry[], increases: Increase[], nowYm: string) => monthLines(items, entries, increases, shiftMonth(nowYm, -1)).filter((l) => !l.paid && !l.skipped);
 /** A repeating item's open month carried into this one: a one-time item for what was due, named after the month it came from. */
@@ -437,6 +447,22 @@ export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[], off
   const received = add((l) => l.item.kind === "income" && l.paid, off.actual);
   const unpaid = add((l) => l.item.kind === "expense" && !l.paid, off.actual);
   return { balance, income, expense, received, unpaid, budget: round2(balance + income - expense), actual: round2(balance + received - unpaid) };
+}
+
+/** What a bank may still see in a month beyond the budget. Typed by hand on Money v2; counts only in the expected balance. */
+export interface Expected { bank_id: string; month: string; income: number; expense: number }
+/**
+ * A bank's month on Money v2.
+ *   actual: the balance typed in, minus the month's expenses not yet paid (a paid one has left the balance already).
+ *   expected: actual, plus the income and minus the extra expenses expected by hand.
+ * Income items of the budget are not counted: money that has arrived is in the balance, and the rest is typed as expected.
+ */
+export function bankMonthV2(bank: Pick<Bank, "id" | "balance">, lines: Line[], extra?: Pick<Expected, "income" | "expense">) {
+  const balance = Number(bank.balance);
+  const expenses = totals(lines.filter((l) => l.item.bank_id === bank.id), "expense").due;
+  const actual = round2(balance - expenses);
+  const moreIn = Number(extra?.income ?? 0), moreOut = Number(extra?.expense ?? 0);
+  return { balance, expenses, actual, moreIn, moreOut, expected: round2(actual + moreIn - moreOut) };
 }
 
 /** Items left out by hand on the Banks tab, by item id: of the plan (`budget`), of Actual (`actual`). */
