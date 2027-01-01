@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, oneAmount, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, parseSum, previewSum, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
+import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, oneAmount, bankPosition, byPerson, byType, figure, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, parseSum, previewSum, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
 import { byPlace, movedTo, oneAName } from "@/lib/money";
 
 const item = (over: Partial<MoneyItem>): MoneyItem => ({
@@ -214,6 +214,12 @@ describe("insights", () => {
     expect(linesDueOn(lines, "2026-11-20").map((l) => l.item.id)).toEqual(["tax"]);
     expect(linesDueOn(lines, "2026-11-15").map((l) => l.item.id)).toEqual(["wifi"]);
     expect(linesDueOn(lines, "2026-11-02")).toEqual([]);
+  });
+  it("shows a total to the paisa only when it has paise, without the noise of adding decimals", () => {
+    expect(figure(375932.48)).toBe("3,75,932.48");
+    expect(figure(375932.48 - 375932.83)).toBe("-0.35");
+    expect(figure(0.1 + 0.2)).toBe("0.30");
+    expect(figure(1000.0000000001)).toBe("1,000");
   });
   it("forecasts the months ahead, with the yearly increase from its anniversary", () => {
     const f = forecast(items, entries, up, "2026-12", 3);
