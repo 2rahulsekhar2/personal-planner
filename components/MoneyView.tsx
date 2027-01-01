@@ -10,7 +10,7 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, previewSum, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -649,12 +649,21 @@ function InlineField({ value, label, numeric, sums, placeholder, onSave, onCance
     if (save && v.trim() && v.trim() !== value) { if (onSave(v) === false) done.current = false; }
     else onCancel();
   };
-  return (
+  const field = (
     <input
       className={`inline-field ${numeric ? "is-num" : ""}`} value={v} aria-label={label} placeholder={placeholder} autoFocus maxLength={sums ? 200 : undefined} size={Math.min(24, Math.max(numeric ? 7 : 8, v.length + 1))}
       inputMode={numeric && !sums ? "decimal" : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => finish(true)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); finish(e.key === "Enter"); } }}
     />
+  );
+  if (!sums) return field;
+  // While a sum is typed its answer stands above the field, faint, before anything is saved.
+  const p = previewSum(v);
+  return (
+    <span className="sum-field">
+      {field}
+      <output className={`sum-live ${p?.bad ? "is-bad" : ""}`}>{p && <span>{p.value !== undefined && <strong>{signed(p.value)}</strong>}{p.partial ? " so far" : p.note ? ` ${p.note}` : ""}</span>}</output>
+    </span>
   );
 }
 

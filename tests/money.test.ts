@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, oneAmount, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, parseSum, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
+import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, oneAmount, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, parseSum, previewSum, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
 import { byPlace, movedTo, oneAName } from "@/lib/money";
 
 const item = (over: Partial<MoneyItem>): MoneyItem => ({
@@ -145,6 +145,29 @@ describe("a typed sum", () => {
   it("still reads a plain amount, and refuses what is not a sum", () => {
     expect(parseSum("₹1,25,000.50")).toBe(125000.5);
     for (const bad of ["=", "=5+", "=5/0", "=5-10", "=5 5", "=(5", "=abc", "5+5", "="+"1.2.3"]) expect(parseSum(bad), bad).toBeNull();
+  });
+});
+
+describe("a sum while it is typed", () => {
+  it("gives the answer, or as far as it goes", () => {
+    expect(previewSum("=1+1")).toEqual({ value: 2, partial: false });
+    expect(previewSum("=5+")).toEqual({ value: 5, partial: true });
+    expect(previewSum("=5+2*")).toEqual({ value: 7, partial: true });
+    expect(previewSum("=5+.")).toEqual({ value: 5, partial: true });
+    expect(previewSum("=2*(3+4")).toEqual({ value: 14, partial: true }); // the open bracket is closed for it
+    expect(previewSum("=2*(")).toEqual({ value: 2, partial: true });
+    expect(previewSum("=+5+5")).toEqual({ value: 10, partial: false }); // nothing before the plus
+    expect(previewSum("=-5+")).toEqual({ value: -5, partial: true }); // may still come above zero
+    expect(previewSum("=5%")).toEqual({ value: 0.05, partial: false });
+  });
+  it("says what is missing or wrong, and nothing when there is nothing to work out", () => {
+    for (const quiet of ["", "500", "=500", "= 1,000"]) expect(previewSum(quiet), quiet).toBeNull();
+    expect(previewSum("=")?.note).toContain("Type a sum");
+    for (const short of ["=*5", "=/", "=(", "=-"]) expect(previewSum(short), short).toEqual({ note: "Needs a number" });
+    for (const bad of ["=5/0", "=5 5", "=abc", "=5-10", "=5)"]) expect(previewSum(bad)?.bad, bad).toBe(true);
+  });
+  it("agrees with what is saved", () => {
+    for (const t of ["=1+1", "=+5+5", "=(3000+1500)/2", "=10000*90%"]) expect(previewSum(t)?.value, t).toBe(parseSum(t));
   });
 });
 
