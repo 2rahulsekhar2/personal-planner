@@ -450,7 +450,11 @@ export function bankMonth(bank: Pick<Bank, "id" | "balance">, lines: Line[], off
 }
 
 /** What a bank may still see in a month beyond the budget. Typed by hand on Money v2; counts only in the expected balance. */
-export interface Expected { bank_id: string; month: string; income: number; expense: number }
+export interface Expected {
+  bank_id: string; month: string; income: number; expense: number;
+  // The sum an amount was typed as ("=5000+2500"). Absent until 0032_money_expected_sums.sql has been run.
+  income_sum?: string | null; expense_sum?: string | null;
+}
 /**
  * A bank's month on Money v2.
  *   actual: the balance typed in, minus the month's expenses not yet paid (a paid one has left the balance already).
@@ -571,6 +575,28 @@ export const inr = (n: number) => (Number.isInteger(n) ? whole : paise).format(n
 export function parseAmount(text: string): number | null {
   const n = Number(text.replace(/[₹,\s]/g, ""));
   return text.trim() && Number.isFinite(n) && n >= 0 && n < 1e12 ? round2(n) : null;
+}
+
+/**
+ * A typed amount, or a sum when it starts with "=", as in Excel: + − × ÷ (also - * x /), brackets, and % (5% is 0.05).
+ * Null when it cannot be read, divides by zero, or comes to less than zero.
+ */
+export function parseSum(text: string): number | null {
+  const t = text.trim();
+  if (!t.startsWith("=")) return parseAmount(t);
+  const OPS: Record<string, "+" | "-" | "*" | "/" | "(" | ")"> = { "+": "+", "-": "-", "−": "-", "*": "*", x: "*", "×": "*", "/": "/", "÷": "/", "(": "(", ")": ")" };
+  const tokens: FormulaToken[] = [];
+  let rest = t.slice(1).trim();
+  while (rest) {
+    const num = rest.match(/^₹?\s*(\d[\d,]*(?:\.\d*)?|\.\d+)\s*(%?)/);
+    const op = OPS[rest[0].toLowerCase()];
+    if (num) tokens.push({ t: num[2] ? "pct" : "num", v: Number(num[1].replaceAll(",", "")) });
+    else if (op) tokens.push({ t: "op", v: op });
+    else return null;
+    rest = rest.slice(num ? num[0].length : 1).trim();
+  }
+  const { value, error } = evalFormula(tokens, () => 0);
+  return error || value < 0 ? null : value;
 }
 
 /**

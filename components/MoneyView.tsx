@@ -10,7 +10,7 @@ import Select from "./Select";
 import { MonthPicker } from "./DayPicker";
 import MoneySetup, { TONES } from "./MoneySetup";
 import { MoneyItemForm, MoneyLineForm } from "./MoneyItemForm";
-import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
+import { amountOn, byPlace, byGroupPlace, movedTo, carried, carryOver, loanNow, bankLedger, bankMonth, bankMonthV2, bankPosition, byPerson, parseAmount, parseSum, byType, expected, forecast, formulaItems, FREQ_LABELS, inr, monthLabel, monthLines, partIds, shiftMonth, totals, waitingOn, withParts, yearRows, type Line, type MoneyFreq, type MoneyItem, type MoneyKind, type Proposal } from "@/lib/money";
 import { canAdd, isCurrent, type Circle } from "@/lib/circles";
 import { todayISO } from "@/lib/time";
 
@@ -635,20 +635,24 @@ function Year({ view, from, nowYm, canEdit, all = false, groupBy, onLine, onItem
  */
 const PENCIL = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>;
 
-/** A word or figure that turns into a field where it stands, cursor in it: Enter or clicking away saves, Escape puts it back. */
-function InlineField({ value, label, numeric, placeholder, onSave, onCancel }: { value: string; label: string; numeric?: boolean; placeholder?: string; onSave: (text: string) => void; onCancel: () => void }) {
+/**
+ * A word or figure that turns into a field where it stands, cursor in it: Enter or clicking away saves, Escape puts it back.
+ * When `onSave` returns false the text was not understood, and the field stays open to be corrected.
+ * `sums`: it also takes a sum, so a phone shows its full keyboard; the number pad has no = or +.
+ */
+function InlineField({ value, label, numeric, sums, placeholder, onSave, onCancel }: { value: string; label: string; numeric?: boolean; sums?: boolean; placeholder?: string; onSave: (text: string) => unknown; onCancel: () => void }) {
   const [v, setV] = useState(value);
   const done = useRef(false);
   const finish = (save: boolean) => {
     if (done.current) return;
     done.current = true;
-    if (save && v.trim() && v.trim() !== value) onSave(v);
+    if (save && v.trim() && v.trim() !== value) { if (onSave(v) === false) done.current = false; }
     else onCancel();
   };
   return (
     <input
-      className={`inline-field ${numeric ? "is-num" : ""}`} value={v} aria-label={label} placeholder={placeholder} autoFocus size={Math.max(numeric ? 7 : 8, v.length + 1)}
-      inputMode={numeric ? "decimal" : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => finish(true)}
+      className={`inline-field ${numeric ? "is-num" : ""}`} value={v} aria-label={label} placeholder={placeholder} autoFocus maxLength={sums ? 200 : undefined} size={Math.min(24, Math.max(numeric ? 7 : 8, v.length + 1))}
+      inputMode={numeric && !sums ? "decimal" : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setV(e.target.value)} onBlur={() => finish(true)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); finish(e.key === "Enter"); } }}
     />
   );
@@ -921,9 +925,10 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
   // The expected figure being typed. `at`: it stands both in the summary and on the bank's page.
   const [typing, setTyping] = useState<{ id: string; side: Side; at: "sum" | "page" } | null>(null);
   const spend = lines.filter((l) => l.item.kind === "expense");
+  const extraOf = (b: Bank) => view.expected?.find((e) => e.bank_id === b.id && e.month.slice(0, 7) === ym);
   const banks = view.banks.filter((b) => !b.archived_at).map((b) => ({
     b, tone: TONES[view.banks.indexOf(b) % TONES.length],
-    m: bankMonthV2(b, lines, view.expected?.find((e) => e.bank_id === b.id && e.month.slice(0, 7) === ym)),
+    m: bankMonthV2(b, lines, extraOf(b)),
     rows: spend.filter((l) => l.item.bank_id === b.id).sort((x, y) => x.dates[0].localeCompare(y.dates[0])),
   }));
   // Expenses no bank on show pays for: said on their own, so nothing drops out of the sums unseen.
@@ -947,15 +952,18 @@ function BanksV2({ ctx, scope, view, lines, ym, canEdit, who, onToggle, onOpen }
     </>
   );
   const save = (b: Bank, side: Side, text: string) => {
+    const n = parseSum(text);
+    if (n === null) {
+      ctx.toast("error", text.trim().startsWith("=") ? "That sum doesn’t work out. Try one like =5000+2500*2; it can’t come to less than zero." : "Enter a number, like 25,000, or a sum, like =5000+2500. Enter 0 to clear it.");
+      return false;
+    }
     setTyping(null);
-    const n = parseAmount(text);
-    if (n === null) return ctx.toast("error", "Enter the amount as a number, like 25,000. Enter 0 to clear it.");
-    return write(ctx.supabase.from("money_expected").upsert({ bank_id: b.id, month: `${ym}-01`, [side]: n }), `${b.name} expected ${side} updated`);
+    return write(ctx.supabase.from("money_expected").upsert({ bank_id: b.id, month: `${ym}-01`, [side]: n, ...(view.expectedSums ? { [`${side}_sum`]: text.trim().startsWith("=") ? text.trim() : null } : {}) }), `${b.name} expected ${side} updated`);
   };
   const expectedCell = (b: Bank, side: Side, value: number, at: "sum" | "page") => {
     const figure = value ? `${side === "income" ? "+" : "−"} ${inr(value)}` : "–";
     if (!view.expected || !mine(b)) return figure;
-    if (typing?.id === b.id && typing.side === side && typing.at === at) return <InlineField numeric value={value ? String(value) : ""} placeholder="₹" label={`${b.name} expected ${side}`} onSave={(t) => save(b, side, t)} onCancel={() => setTyping(null)} />;
+    if (typing?.id === b.id && typing.side === side && typing.at === at) return <InlineField numeric sums value={extraOf(b)?.[`${side}_sum`] ?? (value ? String(value) : "")} placeholder="₹ or =" label={`${b.name} expected ${side}`} onSave={(t) => save(b, side, t)} onCancel={() => setTyping(null)} />;
     return <button className={`v2-type ${value ? "" : "is-unset"}`} aria-label={`${b.name} expected ${side}${value ? ` ${inr(value)}. Change it` : ": add"}`} onClick={() => setTyping({ id: b.id, side, at })}>{value ? <>{figure}{PENCIL}</> : "+ Add"}</button>;
   };
   const sum = (f: (m: (typeof banks)[number]["m"]) => number) => Math.round(banks.reduce((n, x) => n + f(x.m), 0) * 100) / 100;

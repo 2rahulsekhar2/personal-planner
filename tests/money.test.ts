@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, oneAmount, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
+import { carried, carryOver, evalFormula, formulaLoops, withParts, type FormulaToken, loanEmi, loanNow, loanSchedule, amountIn, amountOn, amountPeriods, bankLedger, bankMonth, bankMonthV2, oneAmount, bankPosition, byPerson, byType, forecast, linesDueOn, waitingOn, datesInMonth, monthLines, parseAmount, parseSum, shiftMonth, totals, yearRows, type MoneyEntry, type MoneyItem } from "@/lib/money";
 import { byPlace, movedTo, oneAName } from "@/lib/money";
 
 const item = (over: Partial<MoneyItem>): MoneyItem => ({
@@ -130,6 +130,21 @@ describe("helpers", () => {
     expect(parseAmount("")).toBeNull();
     expect(parseAmount("-5")).toBeNull();
     expect(parseAmount("abc")).toBeNull();
+  });
+});
+
+describe("a typed sum", () => {
+  it("works out what starts with =, in the usual order", () => {
+    expect(parseSum("=5000+2500*2")).toBe(10000);
+    expect(parseSum("= (₹1,25,000 - 25,000) / 4")).toBe(25000);
+    expect(parseSum("=2x500 + 3X10 + 4×5 − 10÷2")).toBe(1045);
+    expect(parseSum("=10000*5%")).toBe(500);
+    expect(parseSum("=100/3")).toBe(33.33);
+    expect(parseSum("=-50+80.5")).toBe(30.5);
+  });
+  it("still reads a plain amount, and refuses what is not a sum", () => {
+    expect(parseSum("₹1,25,000.50")).toBe(125000.5);
+    for (const bad of ["=", "=5+", "=5/0", "=5-10", "=5 5", "=(5", "=abc", "5+5", "="+"1.2.3"]) expect(parseSum(bad), bad).toBeNull();
   });
 });
 
